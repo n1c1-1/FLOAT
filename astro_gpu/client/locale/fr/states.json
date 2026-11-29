@@ -1,5 +1,6 @@
 {
  "an input changed": "une entrée a changé",
+ "its recipe was updated: version {old} → {new}": "sa recette a été mise à jour : version {old} → {new}",
  "its method was updated": "sa méthode a été mise à jour",
  "{setting}: {old} → {new}": "{setting} : {old} → {new}",
  "its input files changed": "ses fichiers d'entrée ont changé",

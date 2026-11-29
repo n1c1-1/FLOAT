@@ -121,3 +121,10 @@ def test_the_hargb_hbeta_share_shows_its_dust_free_default(world):
     W.settle()
     sp = [x for x in W.page.panel.findChildren(QDoubleSpinBox) if x.toolTip().startswith("The share of the H-alpha")]
     assert len(sp) == 1 and abs(sp[0].value() - 0.35) < 1e-9 and sp[0].maximum() == 1.0
+    assert sp[0].decimals() >= 3 and "Goes to the blue channel" in sp[0].toolTip() and "0.350" in sp[0].toolTip()
+    back = [x for x in W.page.panel.findChildren(QPushButton) if x.toolTip().startswith("Back to the suggested value")]
+    assert len(back) == 1 and not back[0].isVisibleTo(W.page.panel)         # at its default: nothing to go back to
+    sp[0].setValue(0.1234)
+    sp[0].editingFinished.emit()
+    W.settle()
+    assert W.m.pending_change is not None or W.graph.blocks[b].params                # a draft or applied: the value is kept

@@ -428,7 +428,7 @@
   "any image": "toute image",
   "Inputs: {names}": "Entrées : {names}",
   "Update recipe": "Mettre à jour",
-  "The application has version {new} of this recipe; this project keeps version {old} until you update it. Its results will then be outdated.": "L'application a la version {new} de cette recette ; ce projet garde la version {old} tant que vous ne la mettez pas à jour. Ses résultats seront alors obsolètes.",
+  "The application has version {new} of this recipe; this project keeps version {old} until you update it. The block will then be Outdated: run it to compute it with the new recipe.": "L'application a la version {new} de cette recette ; ce projet garde la version {old} tant que vous ne la mettez pas à jour. Le bloc sera alors Obsolète : exécutez-le pour le calculer avec la nouvelle recette.",
   "A monochrome image (a filter's stack)": "Une image monochrome (l'empilement d'un filtre)",
   "A colour image": "Une image couleur",
   "A monochrome or colour image": "Une image monochrome ou couleur",

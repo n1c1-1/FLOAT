@@ -2909,6 +2909,9 @@ class _ProjectBase(QObject):
             return "own", _("its method was updated")
         op, cp = old.get("p") or {}, cur.get("p") or {}
         names = [n for n in list(cp) + [n for n in op if n not in cp] if op.get(n) != cp.get(n)]
+        if names == ["recipe"] and isinstance(op.get("recipe"), dict) and isinstance(cp.get("recipe"), dict):
+            return "own", _("its recipe was updated: version {old} → {new}").format(
+                old=op["recipe"].get("version", 1), new=cp["recipe"].get("version", 1))
         if names:
             base, lang = stage.partition("@")[0].partition("~")[0], language()
 
