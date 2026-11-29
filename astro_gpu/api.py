@@ -1577,6 +1577,10 @@ def set_option(p: Project2, wf_ids: int | Iterable[int], key: str, value: Any) -
     return notes
 
 
+#: the settings hidden from the settings list that the user sets by drawing on a picture: the Crop block's zone
+DRAWN = ("zone",)
+
+
 def _check_param(keys: Keys, stage: str, name: str, value: Any) -> Any:
     """The value as the stage's Params read it (JSON form); ValueError naming the setting if it is not valid."""
     stages = keys.rules.chains.stages
@@ -1585,7 +1589,7 @@ def _check_param(keys: Keys, stage: str, name: str, value: Any) -> Any:
     model = keys.rules.params(wfl.base(stage))      # a session's own settings: "calibrate@2" (issue #43)
     if name not in model.model_fields:
         raise ValueError(f"{stage} has no setting {name!r}")
-    if (model.model_fields[name].json_schema_extra or {}).get("level") == "internal":
+    if (model.model_fields[name].json_schema_extra or {}).get("level") == "internal" and name not in DRAWN:
         raise ValueError(f"{stage}.{name} is set by the project, not by the user")
     try:
         return model(**{name: value}).model_dump(mode="json")[name]

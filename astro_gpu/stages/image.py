@@ -19,6 +19,8 @@ from pathlib import Path
 
 import numpy as np
 
+from pydantic import field_validator
+
 from ..core.params import P, StageParams
 from ..core.stage import Context, Stage, StageError
 from ..io.frames import picture_bottom_up, picture_top_first
@@ -108,6 +110,34 @@ class ImageParams(StageParams):
     unstretch: str = P("", label="Undo stretch", level="internal",
                        help="\"estimated\": the image is brought back to linear by an estimated inverse of its stretch "
                             "(issue #174). Left empty, a stretch the file's header lists exactly is still undone.")
+    zone: list[int] | None = P(None, label="Crop zone", level="internal",
+                               help="The part of the image kept, in its pixels (left, top, right, bottom, top row "
+                                    "first): set by a Crop block right after the Image. None: the whole image.")
+
+    @field_validator("zone")
+    @classmethod
+    def _zone(cls, v):
+        if v is not None and (len(v) != 4 or v[2] <= v[0] or v[3] <= v[1] or min(v) < 0):
+            raise ValueError(f"zone: left, top, right, bottom expected, not {v}")
+        return v
+
+
+#: the plate solution of the file's header, cut as the image is (CRPIX moved by the zone), beside a cropped image
+FILE_WCS = "file_wcs.fits"
+
+
+def cut_plate(path: str | Path, zone: list[int], H: int) -> object | None:
+    """The plate solution in an image file's header for its part ``zone`` (left, top, right, bottom, top row first;
+    ``H`` the file's height): the solution a FITS of that part would carry, in the file's own row order (its reference
+    pixel moved by the zone's corner, astropy's WCS.slice); None when the header has none."""
+    from .align_on import plate_solution
+    w = plate_solution(path)
+    if w is None:
+        return None
+    x0, y0, x1, y1 = zone
+    if bottom_up(path):                                # the file's rows run bottom up: the zone's rows are H-y1..H-y0
+        y0, y1 = H - y1, H - y0
+    return w.slice((slice(y0, y1), slice(x0, x1)))
 
 
 def bottom_up(path: str | Path) -> bool:
@@ -192,6 +222,8 @@ class ImageSource(Stage):
             raise StageError(f"the image file is not there: {p.path}")
         a = read_image(p.path)
         a = np.nan_to_num(a, nan=0.0, posinf=0.0, neginf=0.0)
+        if p.zone is not None:                          # a Crop block after the Image: only its zone is read on
+            a = self.cut(ctx, p, a)
         if p.stretched:
             self.stretched(ctx, p, a)
             return
@@ -209,7 +241,8 @@ class ImageSource(Stage):
         said = colour_line(p.path)                     # the colours the header says were calibrated (the Output keeps them)
         ctx.save_json("drz_meta.json", {"scale": 1.0, "source": "image", "file": Path(p.path).name,
                                         "factor": factor, "height": H, "width": W} | (
-                                           {"colour_calibrated": said} if said else {}))
+                                           {"colour_calibrated": said} if said else {}) | (
+                                           {"zone": list(p.zone)} if p.zone is not None else {}))
         if said:
             ctx.metric("colour_calibrated", True)
             ctx.log(f"colours calibrated, from the header ({said}): the Output does not balance them again")
@@ -220,6 +253,22 @@ class ImageSource(Stage):
         v = np.moveaxis(a, 0, -1)
         lo, hi = np.percentile(v, 1), np.percentile(v, 99.5)
         ctx.preview("image", np.clip((v - lo) / max(hi - lo, 1e-6), 0, 1) ** 0.5)
+
+    def cut(self, ctx: Context, p: ImageParams, a: np.ndarray) -> np.ndarray:
+        """The image's zone (a Crop block after the Image), and the file's plate solution cut the same way written
+        beside it (FILE_WCS: its reference pixel moved by the zone's corner), so that a solution read from the file
+        stays true of the cropped image."""
+        _c, H, W = a.shape
+        x0, y0, x1, y1 = p.zone
+        if x1 > W or y1 > H:
+            raise StageError(f"the crop zone {list(p.zone)} goes beyond the image ({W} x {H})")
+        w = cut_plate(p.path, list(p.zone), H)
+        if w is not None:
+            from astropy.io import fits
+            fits.PrimaryHDU(header=w.to_header(relax=True)).writeto(ctx.out(FILE_WCS), overwrite=True)
+        ctx.log(f"cropped to x {x0}-{x1}, y {y0}-{y1} of {W} x {H}" + (", its plate solution moved with it"
+                                                                       if w is not None else ""))
+        return np.ascontiguousarray(a[:, y0:y1, x0:x1])
 
     def unstretched(self, ctx: Context, p: ImageParams, a: np.ndarray) -> np.ndarray | None:
         """The image brought back to linear (issue #174), or None when it is read as it is: from its header when the

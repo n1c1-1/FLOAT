@@ -33,6 +33,16 @@ def _engine_name(q, b):
     return blk.engine
 
 
+def _after_image(q, b):
+    """Whether chain block b sits in a row that starts with an Image block."""
+    ix = Index(q)
+    rid = ix.row_of.get(b)
+    if rid is None:
+        return False
+    r = ix.row[ix.root(rid)]
+    return bool(r.blocks) and not r.nights and q.blocks[r.blocks[0]].kind == "image"
+
+
 def owned_stages(q, b):
     """The engine stages whose settings block b holds (INTEGRATION §2 rule 3): [stage]."""
     blk = q.blocks[b]
@@ -41,6 +51,8 @@ def owned_stages(q, b):
         return [f"inventory@{blk.sid}", f"calibrate@{blk.sid}"] if blk.sid is not None else []
     if k == "registration":
         return ["sessions", "register"]
+    if k == "crop" and _after_image(q, b):
+        return ["image"]                  # a Crop right after an Image: the zone the Image reads
     if k in ("selection", "crop", "stacking"):
         return ["stack"]
     if k == "astrometry":
@@ -102,6 +114,8 @@ def op_set_param(q, block, stage, name, value):
         own = "selection" if name in SELECTION_KEYS else "crop" if name == "zone" else "stacking"
         if b.kind != own:
             raise Refusal(M("{lab} holds no setting of {_stage}", lab=LABEL[b.kind], _stage=f"stack.{name}"))
+    if stage == "image" and (b.kind == "crop") != (name == "zone"):     # the Image's file, its Crop's zone
+        raise Refusal(M("{lab} holds no setting of {_stage}", lab=LABEL[b.kind], _stage=f"image.{name}"))
     v = None if value is None else check_param(stage, name, value, internal=name == "zone")
     _put(b.params, stage, name, v)
     _unhide(_flows_through(q, Index(q), block), stage, name)
@@ -259,6 +273,8 @@ def _holder_of(q, ix, f, stage, name, names):
     if stage == "stack":
         own = "selection" if name in SELECTION_KEYS else "crop" if name == "zone" else "stacking"
         b = next((b for b in chain if q.blocks[b].kind == own), None)
+    elif stage == "image" and name == "zone":
+        b = next((b for b in chain if q.blocks[b].kind == "crop"), None)
     else:
         b = next((b for b in chain if stage in _stages_of(q, b, names)), None)
     return ("block", b, stage) if b is not None else ("extra", f)

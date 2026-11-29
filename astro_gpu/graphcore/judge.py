@@ -278,6 +278,9 @@ def specs(B, kind):
     if kind in FRAME_KINDS:          # a stack step goes only after another one (not Empilement): only those spots
         early = FRAME_KINDS[:-1]
         for r in p.rows:
+            if kind == "crop" and not r.fork and r.blocks and p.blocks[r.blocks[0]].kind == "image" \
+                    and r.blocks[0] in B.g.cells:          # a Crop right after an Image: the image cut as read
+                yield {"type": "insert", "row": r.id, "after": r.blocks[0]}
             if r.fork and p.blocks[r.fork[1]].kind in early or r.nights:
                 yield {"type": "insert", "row": r.id, "after": None}
             for i, b in enumerate(r.blocks):

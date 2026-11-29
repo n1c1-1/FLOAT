@@ -424,6 +424,47 @@ def crop_frame(p, wid: int) -> dict:
     a = np.nan_to_num(np.asarray(a, np.float32))
     rgb = a if a.ndim == 3 else np.moveaxis(superpixel(a, cfa), 0, 2)
     step = round(a.shape[1] / rgb.shape[1])
+    return _crop_view(rgb, step, (rgb.shape[1] * step, rgb.shape[0] * step))
+
+
+#: the longest side of the picture the Crop block shows of an image file (read one pixel in so many)
+CROP_SIDE = 2048
+
+
+def crop_image(p, wid: int) -> dict:
+    """What the Crop block after an Image shows: the Image's file as ``crop_frame`` gives a frame (one pixel in
+    ``step``, top row first, stretched), its ``size`` the file's own. Read from the file: nothing to run first."""
+    from ...core.store import _absolute
+    from ...io.frames import picture_bottom_up
+    from ...stages.image import read_image
+    path = Path(_absolute(p, p.workflow(wid).source["path"]))
+    if path.suffix.lower() in (".fits", ".fit", ".fts"):
+        from astropy.io import fits
+        with fits.open(path, memmap=True) as h:
+            hdu = next((x for x in h if x.header.get("NAXIS", 0) >= 2 and x.data is not None), None)
+            if hdu is None:
+                raise _unavailable("no image in the file")
+            d = hdu.data
+            if d.ndim == 3 and d.shape[0] not in (1, 3) and d.shape[-1] in (1, 3):
+                d = np.moveaxis(d, -1, 0)
+            H, W = d.shape[-2:]
+            step = max(1, -(-max(H, W) // CROP_SIDE))
+            if picture_bottom_up(hdu.header):
+                d = d[..., ::-1, :]
+            a = np.array(d[..., ::step, ::step], np.float32)
+    else:
+        a = read_image(path)
+        H, W = a.shape[-2:]
+        step = max(1, -(-max(H, W) // CROP_SIDE))
+        a = a[:, ::step, ::step]
+    a = np.nan_to_num(a)
+    rgb = np.repeat(a[..., None], 3, 2) if a.ndim == 2 else np.moveaxis(a if a.shape[0] == 3 else
+                                                                         np.repeat(a[:1], 3, 0), 0, 2)
+    return _crop_view(np.ascontiguousarray(rgb), step, (W, H))
+
+
+def _crop_view(rgb, step: int, size: tuple[int, int]) -> dict:
+    """The picture a Crop block draws its zone on: ``rgb`` stretched, and where its sky is."""
     level = np.median(rgb, axis=(0, 1))
     spread = 1.4826 * np.median(np.abs(rgb - level), axis=(0, 1))
     shown = np.arcsinh(np.clip((rgb - level) / np.maximum(spread, 1e-6) + 2.0, 0, None) / 3.0) / 6.0
@@ -433,7 +474,7 @@ def crop_frame(p, wid: int) -> dict:
     blocks = grey[:n * SKY_BLOCK, :m * SKY_BLOCK].reshape(n, -1, m, SKY_BLOCK).mean((1, 3))
     low = float(np.quantile(blocks, .1))
     noise = 1.4826 * float(np.median(np.abs(blocks[blocks <= np.median(blocks)] - low)))
-    return {"rgb": (np.clip(shown, 0, 1) * 255).astype(np.uint8), "step": step, "size": (W * step, H * step),
+    return {"rgb": (np.clip(shown, 0, 1) * 255).astype(np.uint8), "step": step, "size": tuple(size),
             "sky": blocks <= low + 3 * max(noise, 1e-6)}
 
 

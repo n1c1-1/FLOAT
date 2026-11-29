@@ -385,6 +385,7 @@
   "the engine has no form for it: {_why}": "le moteur n'a pas de forme pour cela : {_why}",
   "the engine refuses it: {_why}": "le moteur le refuse : {_why}",
   "Align on comes right after {where}": "Aligner sur vient juste après {where}",
+  "Crop comes right after the Image": "Recadrage vient juste après l'Image",
   "the image": "l'image",
   "{lab} is no input of a combination: it reads an image or a Stars/background": "{lab} n'est pas une entrée de combinaison : celle-ci lit une image ou un Étoiles/fond",
   "“{_name}” is already in “{_row}”": "« {_name} » est déjà dans « {_row} »",

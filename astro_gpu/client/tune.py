@@ -2563,10 +2563,14 @@ class TuneView(QWidget):
 
     def crop_center(self, p):
         """The Crop block (issue #79): the reference frame, the zone drawn on it, how much sky it leaves."""
-        from .cropedit import CropEdit
+        from .cropedit import CropEdit, image_source
         self._cur = None
         s = self.s
-        got = self._need("crop", self._keys(p, "register", "calibrate"), si.crop_frame, p.pid)
+        src = image_source(s.p, p.pid)
+        if src:                                    # a Crop after an Image: its file, read as it is
+            got = self._need("crop", (p.pid, "image", src), si.crop_image, p.pid)
+        else:
+            got = self._need("crop", self._keys(p, "register", "calibrate"), si.crop_frame, p.pid)
         if got is None:
             self._loading()
             return

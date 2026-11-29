@@ -390,7 +390,8 @@ class GraphCanvas(QGraphicsView):
             inputs.sort(key=lambda i: i[2])
         elif kind in SIDE_KINDS:                         # its input: the stars of the block before it (unnamed)
             inputs = [(SIDE_IN, "", y, True, PORT_COL["Stars"]) for _p, y in self._ports(b, box, "in")]
-        if kind not in NO_OUT:
+        # a Crop gives an image only after an Image block (in a stack, its frames go on to the Stacking)
+        if kind not in NO_OUT or (kind == "crop" and row is not None and not row.nights and not row.fork):
             outs = self._ports(b, box, "out") or [("image", box.h / 2)]
             outs.sort(key=lambda o: o[1])
             for port, y in outs:

@@ -585,6 +585,7 @@ WHY_OUTPUT_LAST = "Output ends the chain"
 WHY_REMOVE_NEEDED = "needed by {other}"
 WHY_OFF_NEEDED = "needed by {other}: switch {other} off first"      # the same, said for a switch-off
 WHY_ALIGN_PLACE = "Align on comes right after {where}"
+WHY_CROP_IMAGE = "Crop comes right after the Image"
 WHY_REMOVE_BRIDGE = "the next blocks need its {takes}"
 WHY_OFF_KIND = "{block}: {takes} → {gives}, needed"
 KIND_WORDS = {FRAMES: "frames", IMAGE: "image", PAIR: "starless + stars"}
@@ -694,6 +695,13 @@ def graph_problem(blocks: Sequence[dict], source: str, raise_it: bool = False) -
         takes, gives = IO[b]
         if b not in IMAGE_OPS and b in seen:
             return bad(WHY_ONCE, block=_title(b))
+        if b == "crop" and source in ("image", "stretched"):
+            # a Crop right after an Image block cuts the image as it is read (the image stage's zone)
+            if before != "the source":
+                return bad(WHY_CROP_IMAGE)
+            seen.add(b)
+            before = _title(b)
+            continue
         if source in ("image", "stretched", "fusion") and b in FRAME_BLOCKS:
             return bad(WHY_SOURCE, source=SOURCE_WORDS[source], block=_title(b))
         if source == "stretched" and b not in ("stars", "align_on"):
@@ -702,7 +710,8 @@ def graph_problem(blocks: Sequence[dict], source: str, raise_it: bool = False) -
             return bad(WHY_SOURCE, source=SOURCE_WORDS[source], block=_title(b))
         if after_output and b not in ("stars", "synth"):
             return bad(WHY_AFTER_OUTPUT)
-        if b == "align_on" and not (before == _title("stacking") if source == "frames" else before == "the source"):
+        if b == "align_on" and not (before == _title("stacking") if source == "frames"
+                                    else before in ("the source", _title("crop"))):
             return bad(WHY_ALIGN_PLACE, where=_title("stacking") if source == "frames" else "the image")
         if takes != kind and takes == IMAGE and kind == FRAMES:      # what to do, not only why (8.5)
             return bad(WHY_STACK_FIRST, block=_title(b))
@@ -944,7 +953,7 @@ def node_implied(blocks: Sequence[dict], entry: str, source: str = "frames") -> 
         return {"apply_masters": False}
     if b == "register" and "registration" not in has:
         return {"align": False}
-    if b == "stack" and "crop" not in has:
+    if b in ("stack", "image") and "crop" not in has:
         return {"zone": None}                         # the block taken off: the whole field again
     if b == "align_on":
         n = next((x for x in act if x["block"] == "align_on"), None)

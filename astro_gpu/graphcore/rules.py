@@ -204,6 +204,8 @@ def outs(p, b, ev, blk=None):
 def _make(kind, t):
     """The image a block gives (its type; whether it may take its input is the engine's: chain_verdict)."""
     if kind in FRAME_KINDS:
+        if not t.frames:                  # a Crop after an Image: the same image, cut
+            return t
         if kind == "stacking":
             return t.but(frames=False, stage=9, half=True)
         return t.but(stage=COL[kind])
@@ -281,7 +283,7 @@ def eval_one(c, b, info):
     if b in c.wiring:                           # the engine leaves it out until what it reads is wired (store.py)
         ev.reason, ev.cat, ev.root = c.wiring[b], "wiring", b
         return ev
-    ev.out = (t.but(stage=COL[k]) if k in FRAME_KINDS else t) if blk.off else _make(k, t)
+    ev.out = (t.but(stage=COL[k]) if k in FRAME_KINDS and t.frames else t) if blk.off else _make(k, t)
     return ev
 
 
@@ -824,6 +826,8 @@ def chain_verdict(items, root, align=None, legacy=False):
         lab = LABEL[k]
         if i > 0 and k in ("session", "calibration", "image", "post") + JOIN_KINDS:
             return M(HEAD_ONLY, lab=lab), None
+        if k == "crop" and root in ("image", "stretched") and i == 1:
+            continue                      # a Crop right after the Image: the image is cut as it is read
         if k in FRAME_KINDS:
             if root != "stack" or image_band:
                 return M(FRAME_BAND, lab=lab), None

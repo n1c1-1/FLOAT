@@ -12,10 +12,27 @@ from .viewer import StaticSource, Viewer
 SKY_MIN = 0.25
 
 
+def image_source(project, wid) -> str:
+    """The file of the Image block a workflow starts from ("" for any other workflow): a Crop after it cuts that
+    image as it is read (its zone: the image stage's), not the frames of a stack."""
+    try:
+        src = getattr(project.workflow(wid), "source", None)
+    except (KeyError, ValueError, AttributeError):
+        return ""
+    return str(src.get("path") or "") if isinstance(src, dict) and "fusion" not in src else ""
+
+
+def _has_crop(w) -> bool:
+    """Whether a workflow's graph has a Crop block switched on."""
+    return any(n.get("block") == "crop" and not n.get("off") for n in getattr(w, "blocks", None) or [])
+
+
 class CropEdit(QWidget):
     def __init__(self, s, p, got: dict, parent=None):
         super().__init__(parent)
         self.s, self.p, self.got = s, p, got
+        # the stage whose zone the block sets: the Image's after an Image block, else the Stacking's
+        self.stage = "image" if image_source(getattr(s, "p", None), getattr(p, "pid", None)) else "stack"
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         self.viewer = Viewer(self)
@@ -28,11 +45,12 @@ class CropEdit(QWidget):
         self.note.setObjectName("dim")
         row.addWidget(self.note, 1)
         self.whole = QPushButton(_("Whole field"))
-        self.whole.setToolTip(_("Stacks the whole field again."))
+        self.whole.setToolTip(_("Keeps the whole image again.") if self.stage == "image" else
+                              _("Stacks the whole field again."))
         self.whole.clicked.connect(self.clear)
         row.addWidget(self.whole)
         lay.addLayout(row)
-        zone = s.param_value(p, "stack", "zone")
+        zone = s.param_value(p, self.stage, "zone")
         if zone:
             self.viewer.crop_box = tuple(c / got["step"] for c in zone)
         self.viewer.cropChanged.connect(self.drawn)
@@ -61,7 +79,8 @@ class CropEdit(QWidget):
         z = self.zone()
         self.whole.setEnabled(z is not None)
         if z is None:
-            self.note.setText(_("Draw the zone to stack on the frame."))
+            self.note.setText(_("Draw the zone to keep on the image.") if self.stage == "image" else
+                              _("Draw the zone to stack on the frame."))
             self.note.setStyleSheet("")
             return
         share = self.sky_share()
@@ -70,11 +89,38 @@ class CropEdit(QWidget):
             pct=round(100 * (z[2] - z[0]) * (z[3] - z[1]) / (self.got["size"][0] * self.got["size"][1])))
         if share < SKY_MIN:
             text += " · " + _("little sky left for the Gradient")
+        n = len(self.targets())
+        if n > 1:
+            text += " · " + _("same zone on {n} inputs").format(n=n)
         self.note.setText(text)
         self.note.setStyleSheet("color: #e0a050;" if share < SKY_MIN else "")
 
     def store(self, zone):
-        self.s.apply_change([self.p], {"kind": "params", "items": [("stack", "zone", zone)]})
+        self.s.apply_change(self.targets(), {"kind": "params", "items": [(self.stage, "zone", zone)]})
+
+    def targets(self):
+        """The workflows the zone goes to: this one; after an Image block, also the other Image workflows that feed
+        the same combination and are cropped there too (one zone drawn for the filters of one mosaic)."""
+        if self.stage != "image":
+            return [self.p]
+        mine = [self.p]
+        try:
+            P = self.s.p
+            for w in P.workflows:
+                src = getattr(w, "source", None)
+                fus = (src or {}).get("fusion") if isinstance(src, dict) else None
+                ids = [i["pid"] for i in (fus or {}).get("inputs") or []]
+                if self.p.pid not in ids:
+                    continue
+                for pid in ids:
+                    if pid != self.p.pid and pid not in [q.pid for q in mine] and image_source(P, pid) \
+                            and _has_crop(P.workflow(pid)):
+                        q = next((x for x in self.s.paths if x.pid == pid), None)
+                        if q is not None:
+                            mine.append(q)
+        except Exception:  # noqa: BLE001 - the others are a convenience: this workflow's zone is stored anyway
+            return [self.p]
+        return mine
 
     def drawn(self):
         self.refresh()

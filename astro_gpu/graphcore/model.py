@@ -182,7 +182,7 @@ def out_ports(b):
         return list(PAIR_PORTS)
     if b.kind == "synth":                 # it reads the real stars alone and gives the synthetic ones (a side block)
         return [SYNTH_PORT]
-    if b.kind in ("session", "calibration", "registration", "selection", "crop", "post"):
+    if b.kind in ("session", "calibration", "registration", "selection", "post"):
         return []
     return ["image"]
 

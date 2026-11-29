@@ -613,7 +613,16 @@ class Keys:
         if "align_on" in self.chain(w):
             ref = self.reference_of(w)
             return self._plate_file(ref, (*_seen, w.id)) if ref is not None and ref not in _seen else ""
-        return self._image_file(w)
+        return self._image_plate(w)
+
+    def _image_plate(self, w: Workflow) -> str:
+        """The file holding the plate solution of a workflow's own image: its Image block's file, or, when a Crop
+        block cuts the image, the solution cut with it beside the Image's result (stages/image.FILE_WCS)."""
+        f = self._image_file(w)
+        if f and "image" in self.chain(w) and self.key_params(w, "image").get("zone") and self.project.root is not None:
+            from ..stages.image import FILE_WCS
+            return str(Store(self.project.root).dir("image", self.key(w, "image")) / FILE_WCS)
+        return f
 
     def solution(self, wf: int | Workflow) -> dict[str, tuple[int, str]]:
         """{stage of the Astrometry block: (workflow, stage)} of the plate solution an Align on block outputs with the
@@ -823,7 +832,7 @@ class Keys:
                 store = Store(self.project.root) if self.project.root is not None else None
                 k = self._input_key(ref, st) if st else None
                 v["reference"] = {"pid": ref, "dir": str(store.dir(st, k)) if store and k else "",
-                                  "wcs": self._plate_file(ref), "path": self._image_file(w),
+                                  "wcs": self._plate_file(ref), "path": self._image_plate(w),
                                   "solution": {d: folder for d, (q, x) in self.solution(w).items()
                                                if store and (k2 := self._input_key(q, x)) and (folder := str(store.dir(x, k2)))}}
         m = self._validated(w, stage, v)
