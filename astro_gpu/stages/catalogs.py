@@ -85,7 +85,15 @@ class Catalogs(Stage):
         ctx.metric("stars_deep", int(inside.sum()))
         ctx.log(f"{inside.sum()} Gaia stars G < {BRIGHT_G} in the field")
         if inside.sum() < 100:
-            raise StageError("almost no Gaia star in the field: the astrometric solution is probably wrong")
+            from pathlib import Path
+
+            from .image import FILE_WCS
+            if not (Path(ctx.project.stage_dir("stack")) / FILE_WCS).is_file():
+                raise StageError("almost no Gaia star in the field: the astrometric solution is probably wrong")
+            # the image file's own solution (Astrometry takes it as it is): a small field may hold few bright stars; the
+            # Color block judges them (its Minimum stars) and takes its fallback balance when they are too few
+            ctx.log(f"few Gaia stars in this field ({int(inside.sum())} brighter than G {BRIGHT_G:g}): few stars "
+                    "for the colour calibration", "warning")
 
         # ---------------- XP spectra of isolated stars (colour calibration)
         # read once: indexing an npz file reads its array from the archive again at every access (in _isolated_xp's
