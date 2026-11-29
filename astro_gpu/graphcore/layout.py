@@ -188,6 +188,7 @@ def layout(p, view, tr=None):
     src_bottom = max([bx.bottom for bx in d.boxes.values()] + [bx.bottom for bx in d.cards.values()] + [TOP])
     # composition rows, greedy
     placed, mids = [], {}
+    jset = set(g.comp)
     rank = {r.id: i for i, r in enumerate(p.rows)}
     left = list(g.comp)                       # topological; among the rows ready, the highest inputs first
     while left:
@@ -215,8 +216,13 @@ def layout(p, view, tr=None):
                 # from the top of the band, in the rows' order: a wire laid on one of its inputs never moves it
                 # (placed at the barycentre of its inputs, it slid down at each wire and the next drag missed)
                 want = TOP
-            cand.append((want, rank[j], j, h, follows))
-        want, _rk, j, h, follows = min(cand)
+            # rows that stack on the same line go in the order of the ports they feed (the first reader's), so the
+            # wires into a join never cross; rows' order breaks the ties
+            feeds = [in_ports(p.blocks[w.dst[0]]).index(w.dst[1]) for w in p.wires
+                     if w.src[0] == r.blocks[-1] and ix.row_of.get(w.dst[0]) in jset
+                     and w.dst[0] == ix.row[ix.row_of[w.dst[0]]].blocks[0] and w.dst[1] in in_ports(p.blocks[w.dst[0]])]
+            cand.append((want, min(feeds, default=0), rank[j], j, h, follows))
+        want, _pt, _rk, j, h, follows = min(cand)
         left.remove(j)
         r = ix.row[j]
         x0 = xs[g.cells[r.blocks[0]][1]]
