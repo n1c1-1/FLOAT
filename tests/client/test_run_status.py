@@ -204,7 +204,7 @@ def test_the_time_left_of_a_run_is_the_sum_of_its_rows(world):
     rows = {r.row.title: r.dur.text() for r in d.rows}
     # Calibration: half of the estimate's half and half of the ETA, 0.5 x 120 + 0.5 x 1080 = 10 min; Gradient 2 holds
     # the Output
-    assert rows == {"Calibration": "≈ 10 min", "Registration": "≈ 2 min", "Stacking": "≈ 3 min", "Gradient 1": "≈ 2 min",
+    assert rows == {"Calibration": "≈ 10 min left", "Registration": "≈ 2 min", "Stacking": "≈ 3 min", "Gradient 1": "≈ 2 min",
                     "Gradient 2": "≈ 3 min"}, rows
     total = sum(int(re.search(r"(\d+) min", x).group(1)) for x in rows.values())
     assert t.remaining(now) == pytest.approx(60.0 * total)
@@ -248,7 +248,9 @@ def test_a_block_has_one_progress_in_its_row_the_window_and_the_graph_and_the_st
     d = RunDialog(w.m, plan, "Run", track=t)
     d.refresh()
     row = next(r for r in d.rows if r.row.title == "Calibration")
-    assert row.dur.text() == "≈ 10 min"                          # 0.5 x 120 + 0.5 x 1080 s still to go
+    # 0.5 x 120 + 0.5 x 1080 s still to go, said as time left as the foot says it: a bare "10 min" beside the foot's
+    # "Running · 6 min" was read as a second elapsed time
+    assert row.dur.text() == "≈ 10 min left"
     # Inventory's 60 s and Calibration's 300 s gone, 600 s to go: 360 / 960
     assert row.bar.value() == pytest.approx(375, abs=2)
     assert d.detail.text() == "Calibration · 38 % · frame 6/12"
@@ -288,7 +290,7 @@ def test_the_time_of_a_run_moves_every_second_while_a_stage_says_nothing(world, 
         d.refresh()
         row = next(r for r in d.rows if r.row.title == "Calibration")
         before = (d.summary.text(), row.dur.text(), w.ctl.status_text())
-        assert before[1] == "≈ 10 min" and before[2].endswith("≈ 20 min left")
+        assert before[1] == "≈ 10 min left" and before[2].endswith("≈ 20 min left")
         assert runmod.CLOCK_MS == 1000 and w.ctl._clock.interval() == 1000 and w.ctl._clock.isActive()   # each second
         clock[0] += 60.0                                 # a minute later, and no event came
         said.clear()
@@ -312,7 +314,7 @@ def test_the_time_of_a_run_moves_every_second_while_a_stage_says_nothing(world, 
         wait_for(lambda: len(said) > n)                  # and again: the clock goes on
         spin.stop()
         assert len(said) > n and said[-1].endswith("≈ 19 min left"), (said, el.elapsed() - first)
-        assert row.dur.text() == "≈ 9 min" and d.summary.text() != before[0], d.summary.text()
+        assert row.dur.text() == "≈ 9 min left" and d.summary.text() != before[0], d.summary.text()
         assert t.remaining(clock[0]) == pytest.approx(t.remaining(clock[0] - 60.0) - 60.0)
     finally:
         w.ctl.track, w.ctl.phase = None, "idle"
