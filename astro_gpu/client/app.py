@@ -307,6 +307,7 @@ class Main(QMainWindow):
         self.worker.failed.connect(self._worker_failed)
         self.project: OpenProject | None = None
         self.s = None                                # the ProjectModel of the views
+        self._live_cache = None                      # the open project's definition while Clear unused asks
         self._recovery_mine = False                  # the recovery copy of this project is this session's
         self._recovery_timer = QTimer(self)
         self._recovery_timer.setSingleShot(True)
@@ -2311,23 +2312,26 @@ class Main(QMainWindow):
             self.flash(_(plain))
 
     def clear_cache(self):
-        """Clear the unused results of the closed projects Home knows (the recent ones and those of its sections),
-        after a confirmation (read in the worker: it walks the stores)."""
+        """Clear the unused results of the closed projects Home knows (the recent ones and those of its sections) and
+        the outdated ones of the open project (those no block of its graph uses now), after a confirmation (read in
+        the worker: it walks the stores)."""
         from .home import section_rows
         open_root = self.project.root if self.project is not None else None
+        live = self.s.p if self.s is not None and open_root is not None else None
+        self._live_cache = live
         self.worker.submit("cache.usage", _closed_usage, section_rows(), [r["path"] for r in prefs.recent()],
-                           open_root)
+                           open_root, live)
 
     def _confirm_clear(self, found):
         total = sum(b for _r, b in found)
         if not total:
-            self.flash(_("The closed projects hold no unused results."))
+            self.flash(_("The projects hold no unused results."))
             return
-        text = plural(len(found), "{size} of results no workflow uses, in {n} closed project. Clear them?",
-                      "{size} of results no workflow uses, in {n} closed projects. Clear them?",
+        text = plural(len(found), "{size} of results no workflow uses, in {n} project. Clear them?",
+                      "{size} of results no workflow uses, in {n} projects. Clear them?",
                       size=_gb_text(total))
         if QMessageBox.question(self, _("Clear unused"), text) == QMessageBox.Yes:
-            self.worker.submit("cache.clear", _clear_closed, [r for r, b in found if b])
+            self.worker.submit("cache.clear", _clear_closed, [r for r, b in found if b], self._live_cache)
 
     # ------------------------------------------------------------ settings, language, spec mode, log
     def open_settings(self, page: str | None = None):
@@ -2641,13 +2645,13 @@ def _write_thumb(path: Path, rgb) -> None:
     tmp.replace(path)
 
 
-def _closed_usage(rows: list[dict], recent: list[str], open_root) -> list[tuple[str, int]]:
+def _closed_usage(rows: list[dict], recent: list[str], open_root, live=None) -> list[tuple[str, int]]:
     """(project folder, unused bytes) of the projects Home knows (the recent ones, those of the sections: issue #31,
-    no workspace), the open one aside (worker thread)."""
+    no workspace) and of the open one when ``live`` (its definition as the window holds it) is given: the same rule
+    for both, a result no block of the graph uses now nor kept as its previous one (worker thread)."""
     from .home import known_projects
     out = []
     for root in known_projects(rows, recent):
-        info = api.project_summary(root)
         if open_root is not None and root.resolve() == Path(open_root).resolve():
             continue
         if info.running or info.error:
@@ -2657,13 +2661,21 @@ def _closed_usage(rows: list[dict], recent: list[str], open_root) -> list[tuple[
         except Exception:  # noqa: BLE001 - a project that cannot be read is left alone
             continue
         out.append((str(root), sum(i.bytes for i in u.unused if not i.resumable)))
+    if live is not None and open_root is not None:
+        try:
+            if api._r2().running(Path(open_root)) is None:       # a run is going: its results are left alone
+                u = api.cache_usage(live)
+                out.append((str(open_root), sum(i.bytes for i in u.unused if not i.resumable)))
+        except Exception:  # noqa: BLE001 - the open project cannot be read: left alone
+            pass
     return out
 
 
-def _clear_closed(roots: list[str]) -> tuple[int, int]:
+def _clear_closed(roots: list[str], live=None) -> tuple[int, int]:
     freed = 0
     for r in roots:
-        freed += api.clear_unused(api.open_project(r))
+        is_open = live is not None and Path(r).resolve() == Path(live.root).resolve()
+        freed += api.clear_unused(live if is_open else api.open_project(r))
     return freed, len(roots)
 
 

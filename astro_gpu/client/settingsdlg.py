@@ -324,8 +324,8 @@ class SettingsDialog(QDialog):
             self.row(v, name, h, new=new)
             self.bars[key] = (bar, text)
         clean = QPushButton(_("Clear unused"))
-        clean.setToolTip(_("Deletes the results that no workflow uses, in closed projects. The calibrated frames and "
-                           "the results in use stay."))
+        clean.setToolTip(_("Deletes the results that no workflow uses, in closed projects and the outdated ones of the "
+                           "open project. The calibrated frames and the results in use stay."))
         clean.setEnabled(self.can_clear)
         clean.clicked.connect(lambda: self.clearCache.emit())
         v.addWidget(clean, 0, Qt.AlignLeft)

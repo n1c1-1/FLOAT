@@ -1055,6 +1055,26 @@ def test_cache_usage_and_clear_unused_keep_what_a_workflow_can_use(toy, tmp_path
         api.clear_unused(p)
 
 
+def test_clear_unused_reaches_the_outdated_results_of_the_open_project_only(toy):
+    """Settings > Clear unused also covers the open project: an outdated result goes, what the graph uses stays."""
+    from astro_gpu.client.app import _clear_closed, _closed_usage
+    p = toy
+    run_inproc(p, api.plan_all(p))
+    api.states(p)
+    store = Store(p.root)
+    old = store.dir("stack", "aaaaaaaaaaaaaaaa")                    # an older version of a result: no block uses it
+    old.mkdir(parents=True)
+    (old / "big.bin").write_bytes(b"x" * 4000)
+    used = {d for sd in store.path.iterdir() if sd.is_dir() and not sd.name.startswith("_")
+            for d in sd.iterdir() if d != old and not d.name.endswith(".tmp")}
+    assert used
+    found = _closed_usage([], [], p.root, p)
+    assert found == [(str(p.root), 4000)]
+    assert _clear_closed([r for r, b in found if b], p) == (4000, 1)
+    assert not old.exists() and all(d.exists() for d in used)
+    assert _closed_usage([], [], p.root, p) == [(str(p.root), 0)]
+
+
 # ---------------------------------------------------------------------------------------------- runs
 
 def wait_for(pred, timeout=120.0, every=0.2):

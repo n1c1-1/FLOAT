@@ -294,7 +294,7 @@
   "Cache folder": "Dossier cache",
   "Clear unused": "Vider inutilisés",
   "Everything in the cache folder: the calibrated frames and the projects' results, in use or not. Clear unused removes only part of it.": "Tout le dossier cache : les images calibrées et les résultats des projets, utilisés ou non. Vider inutilisés n'en retire qu'une partie.",
-  "Deletes the results that no workflow uses, in closed projects. The calibrated frames and the results in use stay.": "Supprime les résultats qu'aucun workflow n'utilise, dans les projets fermés. Les images calibrées et les résultats utilisés restent.",
+  "Deletes the results that no workflow uses, in closed projects and the outdated ones of the open project. The calibrated frames and the results in use stay.": "Supprime les résultats qu'aucun workflow n'utilise, dans les projets fermés, et les résultats périmés du projet ouvert. Les images calibrées et les résultats utilisés restent.",
   "Temporary": "Temporaire",
   "Compute": "Calcul",
   "Benchmark": "Test de performance",
