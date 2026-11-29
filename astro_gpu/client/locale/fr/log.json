@@ -1,4 +1,11 @@
 {
+ "the image file carries a plate solution: centre RA {} Dec {}, {}\"/px; used as it is": "le fichier image porte une solution astrométrique : centre AD {} Dec {}, {}\"/px ; employée telle quelle",
+ "{} of the {} Gaia stars of the field fall on a star of the image": "{} des {} étoiles Gaia du champ tombent sur une étoile de l'image",
+ "{} of the {} Gaia stars of the field fall on a star of the image, {} px apart (median)": "{} des {} étoiles Gaia du champ tombent sur une étoile de l'image, à {} px (médiane)",
+ "plate solution in the file's header": "solution astrométrique de l'en-tête du fichier",
+ "plate solution in the file's header, moved with the crop": "solution astrométrique de l'en-tête du fichier, déplacée avec le recadrage",
+ "cropped to x {}-{}, y {}-{} of {} x {}": "recadrée à x {}-{}, y {}-{} sur {} x {}",
+ "the file's plate solution is not checked: no Gaia stars ({})": "solution astrométrique du fichier non vérifiée : pas d'étoiles Gaia ({})",
  "aligned through the plate solutions of the two files": "alignée par les solutions astrométriques des deux fichiers",
  "aligned through {} stars, residual {} px": "alignée sur {} étoiles, résidu {} px",
  "blind solve: centre RA {} Dec {}, {}\"/px, {} catalogue stars matched (chance level {})": "résolution à l'aveugle : centre AD {} Dec {}, {}\"/px, {} étoiles du catalogue appariées (niveau du hasard {})",

@@ -620,10 +620,11 @@ class Keys:
         return self._image_plate(w)
 
     def _image_plate(self, w: Workflow) -> str:
-        """The file holding the plate solution of a workflow's own image: its Image block's file, or, when a Crop
-        block cuts the image, the solution cut with it beside the Image's result (stages/image.FILE_WCS)."""
+        """The file holding the plate solution of a workflow's own image: the file's solution in the image's pixels
+        (top row first, after its Crop) beside the Image's result (stages/image.FILE_WCS); its Image block's file
+        without a project folder."""
         f = self._image_file(w)
-        if f and "image" in self.chain(w) and self.key_params(w, "image").get("zone") and self.project.root is not None:
+        if f and "image" in self.chain(w) and self.project.root is not None:
             from ..stages.image import FILE_WCS
             return str(Store(self.project.root).dir("image", self.key(w, "image")) / FILE_WCS)
         return f

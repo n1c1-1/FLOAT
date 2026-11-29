@@ -77,6 +77,49 @@ def test_images_on_one_plate_grid_are_combined_without_align_on_and_their_crop_c
     assert sky_grid(tmp_path / "none.tif") is None
 
 
+def test_a_file_stored_bottom_up_gives_its_solution_in_the_pixels_of_the_image_read_top_row_first(tmp_path):
+    from astropy.io import fits
+
+    from astro_gpu.core.wcsread import wcs_of
+    from astro_gpu.stages.image import image_plate
+    f = _fits(tmp_path / "up.fits", crpix=(20.5, 10.5))            # no ROWORDER: stored bottom up (FITS standard)
+    w = wcs_of(fits.getheader(f))
+    H = 60
+    top = image_plate(f)
+    for x, r in ((0, 0), (79, 0), (33, 47)):                   # row r of the image = row H-1-r of the file
+        assert np.allclose(top.all_pix2world([[x, r]], 0), w.all_pix2world([[x, H - 1 - r]], 0))
+    cut = image_plate(f, [10, 5, 50, 45])
+    assert np.allclose(cut.all_pix2world([[0, 0]], 0), w.all_pix2world([[10, H - 1 - 5]], 0))
+
+
+def test_astrometry_takes_the_solution_of_the_image_file(tmp_path):
+    from astropy.io import fits
+
+    from astro_gpu.core.journal import Journal
+    from astro_gpu.core.stage import Context
+    from astro_gpu.stages.astrometry import Astrometry
+    from astro_gpu.stages.image import FILE_WCS, image_plate
+    (tmp_path / "image").mkdir()
+    (tmp_path / "astrometry").mkdir()
+    np.save(tmp_path / "image" / "drz_full.npy", np.zeros((3, 60, 80), np.float32))
+    w = image_plate(_fits(tmp_path / "f.fits"))
+    fits.PrimaryHDU(header=w.to_header(relax=True)).writeto(tmp_path / "image" / FILE_WCS)
+
+    class Pr:
+        root, logs, scratch = tmp_path, tmp_path / "logs", tmp_path / "scratch"
+
+        def stage_dir(self, s):
+            return tmp_path / ("image" if s == "stack" else s)
+
+    Pr.logs.mkdir()
+    ctx = Context(Pr(), Astrometry(), Journal(Pr.logs), "cpu")
+    ctx.load = lambda st, name, mmap=False: np.load(Pr().stage_dir(st) / name, mmap_mode="r" if mmap else None)
+    assert Astrometry._from_file(ctx)
+    from astro_gpu.core.wcsread import wcs_of
+    got = wcs_of(tmp_path / "astrometry" / "wcs.fits")
+    assert np.allclose(got.all_pix2world([[0, 0], [79, 59]], 0), w.all_pix2world([[0, 0], [79, 59]], 0))
+
+
 def test_the_image_stage_cuts_the_zone_and_moves_the_plate_solution(tmp_path):
     from astropy.io import fits
     from astropy.wcs import WCS

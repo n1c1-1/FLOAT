@@ -122,22 +122,57 @@ class ImageParams(StageParams):
         return v
 
 
-#: the plate solution of the file's header, cut as the image is (CRPIX moved by the zone), beside a cropped image
+#: the plate solution of the file's header, in the pixels of the image as it is read (top row first, after its Crop),
+#: written beside the image: what Astrometry starts from and what Align on's plate method reads
 FILE_WCS = "file_wcs.fits"
 
 
-def cut_plate(path: str | Path, zone: list[int], H: int) -> object | None:
-    """The plate solution in an image file's header for its part ``zone`` (left, top, right, bottom, top row first;
-    ``H`` the file's height): the solution a FITS of that part would carry, in the file's own row order (its reference
-    pixel moved by the zone's corner, astropy's WCS.slice); None when the header has none."""
-    from .align_on import plate_solution
-    w = plate_solution(path)
-    if w is None:
+def _image_header(path: str | Path):
+    """The header of a FITS file's image (its first HDU with two axes or more), None for any other file."""
+    p = Path(str(path or "").strip())
+    if p.suffix.lower() not in (".fits", ".fit", ".fts"):
         return None
-    x0, y0, x1, y1 = zone
-    if bottom_up(path):                                # the file's rows run bottom up: the zone's rows are H-y1..H-y0
-        y0, y1 = H - y1, H - y0
-    return w.slice((slice(y0, y1), slice(x0, x1)))
+    from astropy.io import fits
+    with fits.open(p, memmap=True, lazy_load_hdus=True) as h:
+        hd = next((x.header for x in h if int(x.header.get("NAXIS", 0)) >= 2), None)
+    return hd.copy() if hd is not None else None
+
+
+def image_plate(path: str | Path, zone: list[int] | None = None):
+    """The plate solution in an image file's header (astropy WCS, read by core.wcsread), in the pixels of the image as
+    FLOAT reads it: top row first (read_image turns a file stored bottom up), then cut to ``zone`` (left, top, right,
+    bottom) with its reference pixel moved by the zone's corner (astropy's WCS.slice). None when the header has none.
+    A file stored bottom up has its second axis reversed (its reference pixel H + 1 - CRPIX2, the matrix's second
+    column negated); with a distortion polynomial, the solution is fitted again on a grid of the image's pixels."""
+    from ..core.wcsread import wcs_of
+    try:
+        hd = _image_header(path)
+        if hd is None:
+            return None
+        w = wcs_of(hd, celestial=True)
+    except Exception:  # noqa: BLE001 - a header astropy cannot read as a solution: none
+        return None
+    if not w.has_celestial or not w.wcs.ctype[0].strip():
+        return None
+    W, H = int(hd["NAXIS1"]), int(hd["NAXIS2"])
+    x0, y0, x1, y1 = zone if zone else (0, 0, W, H)
+    if picture_bottom_up(hd):
+        if w.sip is not None:
+            from astropy.wcs.utils import fit_wcs_from_points
+            u, v = np.meshgrid(np.linspace(0, x1 - x0 - 1, 24), np.linspace(0, y1 - y0 - 1, 24))
+            sky = w.pixel_to_world(u.ravel() + x0, (H - 1) - (v.ravel() + y0))
+            return fit_wcs_from_points((u.ravel(), v.ravel()), sky, projection="TAN", sip_degree=w.sip.a_order)
+        w = w.deepcopy()
+        if w.wcs.has_cd():
+            cd = w.wcs.cd.copy()
+            cd[:, 1] *= -1
+            w.wcs.cd = cd
+        else:
+            pc = w.wcs.get_pc().copy()
+            pc[:, 1] *= -1
+            w.wcs.pc = pc
+        w.wcs.crpix = [w.wcs.crpix[0], H + 1 - w.wcs.crpix[1]]
+    return w.slice((slice(y0, y1), slice(x0, x1))) if zone else w
 
 
 def bottom_up(path: str | Path) -> bool:
@@ -275,7 +310,8 @@ class ImageSource(Stage):
     # a FITS stored bottom up is read top row first (it was read upside down): its key says so (core/store.source_part,
     # "rows-up-1"), no other key moves; since issue #174 a FITS without ROWORDER counts as stored bottom up (the FITS
     # standard, the reference program's stacks), so its key takes the mark too and it is read again
-    version = "1"
+    # 2: the file's plate solution is written beside the image, in its pixels (FILE_WCS): Astrometry starts from it
+    version = "2"
     key_label = "1"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
     def run(self, ctx: Context, p: ImageParams) -> None:
@@ -287,6 +323,7 @@ class ImageSource(Stage):
         a = np.nan_to_num(a, nan=0.0, posinf=0.0, neginf=0.0)
         if p.zone is not None:                          # a Crop block after the Image: only its zone is read on
             a = self.cut(ctx, p, a)
+        self.plate(ctx, p)
         if p.stretched:
             self.stretched(ctx, p, a)
             return
@@ -318,20 +355,25 @@ class ImageSource(Stage):
         ctx.preview("image", np.clip((v - lo) / max(hi - lo, 1e-6), 0, 1) ** 0.5)
 
     def cut(self, ctx: Context, p: ImageParams, a: np.ndarray) -> np.ndarray:
-        """The image's zone (a Crop block after the Image), and the file's plate solution cut the same way written
-        beside it (FILE_WCS: its reference pixel moved by the zone's corner), so that a solution read from the file
-        stays true of the cropped image."""
+        """The image's zone (a Crop block after the Image)."""
         _c, H, W = a.shape
         x0, y0, x1, y1 = p.zone
         if x1 > W or y1 > H:
             raise StageError(f"the crop zone {list(p.zone)} goes beyond the image ({W} x {H})")
-        w = cut_plate(p.path, list(p.zone), H)
-        if w is not None:
-            from astropy.io import fits
-            fits.PrimaryHDU(header=w.to_header(relax=True)).writeto(ctx.out(FILE_WCS), overwrite=True)
-        ctx.log(f"cropped to x {x0}-{x1}, y {y0}-{y1} of {W} x {H}" + (", its plate solution moved with it"
-                                                                       if w is not None else ""))
+        ctx.log(f"cropped to x {x0}-{x1}, y {y0}-{y1} of {W} x {H}")
         return np.ascontiguousarray(a[:, y0:y1, x0:x1])
+
+    @staticmethod
+    def plate(ctx: Context, p: ImageParams) -> None:
+        """The file's plate solution, when its header has one, written beside the image in its pixels (FILE_WCS: top
+        row first, its reference pixel moved by the crop's corner): a solution read from the file stays true of the
+        image as the later blocks read it."""
+        w = image_plate(p.path, p.zone)
+        if w is None:
+            return
+        from astropy.io import fits
+        fits.PrimaryHDU(header=w.to_header(relax=True)).writeto(ctx.out(FILE_WCS), overwrite=True)
+        ctx.log("plate solution in the file's header" + (", moved with the crop" if p.zone else ""))
 
     def unstretched(self, ctx: Context, p: ImageParams, a: np.ndarray) -> np.ndarray | None:
         """The image brought back to linear (issue #174), or None when it is read as it is: from its header when the

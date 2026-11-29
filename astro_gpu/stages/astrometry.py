@@ -6,6 +6,7 @@ import re
 import threading
 import time
 from contextlib import contextmanager
+from pathlib import Path
 
 import numpy as np
 from pydantic import field_validator
@@ -141,7 +142,8 @@ class Astrometry(Stage):
                    "typical residual is a few hundredths of a pixel.")
     deps = ("inventory", "stack")
     Params = AstrometryParams
-    version = "5"          # 2: the fine fit starts from Asterion's solution when it is installed: the corners can differ
+    version = "6"          # 6: an image file's own plate solution is used as it is (Image block: FILE_WCS)
+    #                        2: the fine fit starts from Asterion's solution when it is installed: the corners can differ
     key_label = "5"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
                            # (NGC 7000 2 px, its Tycho-2 stars there 1.0 -> 0.5 px off; 10 frames 30 px, 6.2 -> 0.3)
                            # 3: the triangle match's random draws are seeded (``seeded_match``): a solution is the same at
@@ -183,6 +185,8 @@ class Astrometry(Stage):
         return a
 
     def run(self, ctx: Context, p: AstrometryParams) -> None:
+        if self._from_file(ctx):
+            return
         try:
             try:
                 self._run(ctx, p)
@@ -205,6 +209,64 @@ class Astrometry(Stage):
             ctx.metric("solved", False)
             ctx.log(str(e))
             ctx.fallback(FALLBACK_FIELD)
+
+    @staticmethod
+    def _from_file(ctx: Context) -> bool:
+        """An image file whose header carries a plate solution (the Image block writes it beside the image, in its
+        pixels: stages/image.FILE_WCS): that solution is the field's, as a reference program takes the solution a
+        file already has instead of solving it again. It is checked on the Gaia stars of the field (how many fall on a
+        star of the image, and how far), said in the log; it is kept as it is (the file's solution is the one its
+        maker fitted, a space telescope's mosaic to a fraction of its 0.05" pixels). False: no such solution, the
+        field is solved."""
+        from scipy.spatial import cKDTree
+
+        from ..core.wcsread import wcs_of
+        from .image import FILE_WCS
+        f = Path(ctx.project.stage_dir("stack")) / FILE_WCS
+        if not f.is_file():
+            return False
+        w = wcs_of(f, celestial=True)
+        d = ctx.load("stack", "drz_full.npy", mmap=True)
+        g = np.array(d[1], dtype=np.float32, copy=True)
+        H, W = g.shape
+        c = w.pixel_to_world(W / 2, H / 2)
+        scale = abs(w.proj_plane_pixel_scales()[0].to_value("arcsec"))
+        ctx.log(f"the image file carries a plate solution: centre RA {c.ra.deg:.4f} Dec {c.dec.deg:.4f}, "
+                f"{scale:.4f}\"/px; used as it is")
+        fw, fh = W * scale / 3600, H * scale / 3600
+        glim = float(np.clip(12.5 - 1.25 * np.log10(max(fw * fh, 1e-3) / 37.0), 10.5, 16.0))
+        nm, med = 0, None
+        try:
+            ctx.progress(0.3, "checking the file's plate solution on the Gaia stars")
+            gs, _gm = gaia_bright(c.ra.deg, c.dec.deg, 0.5 * np.hypot(fw, fh) + 0.05, glim, ctx.log)
+            o = np.sort(detect(g), order="flux")[::-1]
+            det = np.c_[o["x"], o["y"]][:8000]
+            gx, gy = w.world_to_pixel(gs)
+            ins = (gx > 5) & (gx < W - 5) & (gy > 5) & (gy < H - 5)
+            if len(det) and ins.any():
+                dd, _j = cKDTree(det).query(np.c_[gx[ins], gy[ins]], distance_upper_bound=3.0)
+                ok = np.isfinite(dd)
+                nm, med = int(ok.sum()), (float(np.median(dd[ok])) if ok.any() else None)
+            ctx.log(f"{nm} of the {int(ins.sum())} Gaia stars of the field fall on a star of the image"
+                    + (f", {med:.2f} px apart (median)" if med is not None else ""))
+        except Interrupted:
+            raise
+        except Exception as e:  # noqa: BLE001 - no catalogue here: the file's solution is kept, unchecked
+            ctx.log(f"the file's plate solution is not checked: no Gaia stars ({str(e)[:150]})", "warning")
+        from astropy.io import fits
+        fits.PrimaryHDU(header=w.to_header(relax=True)).writeto(ctx.out("wcs.fits"), overwrite=True)
+        north = w.pixel_to_world(W / 2, H / 2 - 100)
+        ctx.metric("ra", round(float(c.ra.deg), 5))
+        ctx.metric("dec", round(float(c.dec.deg), 5))
+        ctx.metric("scale_arcsec", round(scale, 4))
+        ctx.metric("sensor_scale_arcsec", round(scale, 4))
+        ctx.metric("field_deg", [round(fw, 3), round(fh, 3)])
+        ctx.metric("up_position_angle", round(float(c.position_angle(north).deg), 2))
+        ctx.metric("parity_flipped", bool(np.linalg.det(w.pixel_scale_matrix) > 0))
+        if med is not None:
+            ctx.metric("residual_px", round(med, 3))
+        ctx.metric("stars_used", nm)
+        return True
 
     def _run(self, ctx: Context, p: AstrometryParams) -> None:
         with _stoppable(ctx):
