@@ -359,7 +359,10 @@ def stages_of(s, p, key: str) -> list[str]:
 
 
 def run_stages(s, p, key: str) -> list[str]:
-    """What Run to here runs for this block (Selection: Registration)."""
+    """What Run to here runs for this block (Selection: Registration; a Crop after an Image: the Image, which reads
+    its zone)."""
+    if kbase(key) == "crop" and "register" not in s.all_stages(p) and "image" in s.all_stages(p):
+        return ["image"]
     return BY_KEY[kbase(key)].get("run") or stages_of(s, p, key)
 
 

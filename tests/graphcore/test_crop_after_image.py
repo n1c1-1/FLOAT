@@ -34,6 +34,8 @@ def test_the_crop_card_places_after_an_image_and_its_zone_goes_to_the_image_stag
     assert doc.project.blocks[crop].kind == "crop"
     ok(doc, "set_flow_param", flow=r.id, stage="image", name="zone", value=[10, 20, 110, 220])
     assert doc.project.blocks[crop].params == {"image": {"zone": [10, 20, 110, 220]}}   # held by the Crop
+    from astro_gpu.graphcore.rules import summary
+    assert summary(doc.project, crop) == "zone 100 × 200 px"          # its line on the graph (was "whole field")
     p, _c = compiled(doc)
     w = p.workflows[0]
     assert w.params["image"]["zone"] == [10, 20, 110, 220] and w.blocks[0]["block"] == "crop"

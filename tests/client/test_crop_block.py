@@ -84,6 +84,11 @@ def test_a_crop_after_an_image_waits_for_no_stack_settings():
     image = SimpleNamespace(all_stages=lambda p: ["image", "render_simple"])
     stack = SimpleNamespace(all_stages=lambda p: ["inventory", "calibrate", "register", "stack", "render_simple"])
     assert needed_stages(image, p, "crop") == {"image"} and needed_stages(stack, p, "crop") == {"stack"}
+    # its state is the Image's, which reads its zone (it said "Not computed yet" after a whole run)
+    from astro_gpu.client.graphnode import block_state, run_stages
+    assert run_stages(image, p, "crop") == ["image"] and run_stages(stack, p, "crop") == ["register"]
+    image.state = lambda p, st: "done" if st == "image" else "pending"
+    assert block_state(image, p, "crop") == "done"
 
 
 def test_the_crop_page_of_an_image_row_opens_on_its_file(qapp, tmp_path):

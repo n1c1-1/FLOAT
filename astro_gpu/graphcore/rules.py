@@ -534,7 +534,11 @@ def summary_msg(p, b, info=None, ix=None):
         if ((blk.params or {}).get("stack") or {}).get("selection") == "all":
             return "all frames · none left out"
         return e["Frame selection"]
-    if k == "crop":
+    if k == "crop":                     # the zone drawn (its engine setting: the stack's, or the Image's after an Image)
+        par = blk.params or {}
+        zone = (par.get("stack") or {}).get("zone") or (par.get("image") or {}).get("zone")
+        if zone:
+            return M("zone {w} × {h} px", w=zone[2] - zone[0], h=zone[3] - zone[1])
         return e["Drawn zone"]
     if k == "stacking":
         return stacking_msg(p, b, ix=ix)

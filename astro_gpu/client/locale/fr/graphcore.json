@@ -125,6 +125,7 @@
   "Keep best": "Garder meilleures",
   "Drawn zone": "Zone dessinée",
   "whole field": "tout le champ",
+  "zone {w} × {h} px": "zone {w} × {h} px",
   "Standard stacking": "Empilement classique",
   "Drizzle scale": "Échelle drizzle",
   "Drop size": "Taille goutte",
