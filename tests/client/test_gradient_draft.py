@@ -312,6 +312,17 @@ def test_the_draft_says_what_changed_the_way_the_combination_does(ed):
     assert "gradient draft" not in what.lower()
 
 
+def test_the_cost_of_a_draft_says_nothing_to_recompute_in_the_combination_s_words(ed):
+    from astro_gpu.client.graphmodel import ChangeCost
+    costs = [ChangeCost(), ChangeCost(["Gradient", "Color"], [(1, "gradient")], 60.0, True)]
+    ed.s.change_cost = lambda ch, paths=None: costs.pop(0)
+    ed.set_draft({"degree": 3})
+    ed._update_cost()
+    assert ed.cost_text() == "Nothing to recompute"
+    ed._update_cost()
+    assert ed.cost_text().startswith("Computes again: Gradient, Color")
+
+
 def test_apply_is_one_step_through_the_general_confirmation(ed):
     m = ed.s
     got = []

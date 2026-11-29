@@ -1838,7 +1838,7 @@ class Panel(QWidget):
         c = d.cost
         if c is None:
             return ""
-        return c.text() if c.stages else _("Nothing up to date is computed again")
+        return c.text() if c.stages else _("Nothing to recompute")
 
     def draft_bar(self, node, p):
         """The block's draft, pinned at the panel's top under its header: what changed (old → new), what Apply computes again and how

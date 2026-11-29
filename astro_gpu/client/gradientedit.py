@@ -494,7 +494,7 @@ class GradientEditor(QObject):
         try:
             if hasattr(self.s, "change_cost"):
                 c = self.s.change_cost(ch, paths)
-                text = c.text() if c.lost else _("Nothing up to date is computed again")
+                text = c.text() if (c.lost or c.blocks) else _("Nothing to recompute")
             else:
                 from .i18n import hm
                 c = self.s.cost_of_change(paths, ch)
