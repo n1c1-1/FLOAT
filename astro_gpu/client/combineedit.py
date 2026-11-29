@@ -940,6 +940,7 @@ class CombineEditor(DraftEditor):
         img.setObjectName("thumb")
         img.setFixedSize(QSize(THUMB_W, THUMB_W * 2 // 3))
         img.setAlignment(Qt.AlignCenter)
+        img.setText(_("Loading…"))                      # not a black card until the first picture arrives
         tl.addWidget(img)
         tl.addStretch(1)
         th.setCursor(Qt.PointingHandCursor)
@@ -1123,6 +1124,7 @@ class CombineEditor(DraftEditor):
                     pm = QPixmap.fromImage(_qimage(thumb)).scaled(THUMB_W, THUMB_W * 2 // 3, Qt.KeepAspectRatio,
                                                                   Qt.SmoothTransformation)
                     u[f"thumb_{role}"].setPixmap(pm)
+                    u[f"thumb_{role}"].setText("")
                 u[f"thumb_{role}"].setStyleSheet("border: 2px solid #5ea1ff;" if self.solo == role else "")
         why = self.colours_problem()
         where = self.graph_problem() if not why else ""
