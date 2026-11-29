@@ -379,5 +379,8 @@
  "Colors left as recorded, no balance: {0}": "Couleurs laissées telles qu'enregistrées, sans balance : {0}",
  "no colour balance: the factors stay 1 (red, green and blue as recorded); the stars could not calibrate the colours and the files carry no flux calibration": "pas de balance des couleurs : les facteurs restent à 1 (rouge, vert et bleu tels qu'enregistrés) ; les étoiles n'ont pas pu calibrer les couleurs et les fichiers ne portent pas de calibration en flux",
  "colours from the header flux calibration (AB / F_nu): the filters are in one flux system, no star fit, factors 1": "couleurs d'après la calibration en flux des en-têtes (AB / F_nu) : les filtres sont dans un même système de flux, pas d'ajustement sur les étoiles, facteurs 1",
- "checking the file's plate solution on the Gaia stars": "vérification de la solution astrométrique du fichier sur les étoiles Gaia"
+ "checking the file's plate solution on the Gaia stars": "vérification de la solution astrométrique du fichier sur les étoiles Gaia",
+ "colours per filter: each filter is stretched on its own before the mix": "couleurs par filtre : chaque filtre est étiré pour soi avant le mélange",
+ "the filters": "les filtres",
+ "no colour balance: the combination before this block makes its colours per filter (each filter stretched on its own, then given its hue), so they come from the filters' curves and hues, not from a balance of the stars; factors 1. Set the combination's Colours to Measured to calibrate them here": "pas de balance des couleurs : la combinaison avant ce bloc fait ses couleurs par filtre (chaque filtre étiré pour soi, puis teinté), elles viennent donc des courbes et des teintes des filtres, pas d'une balance sur les étoiles ; facteurs 1. Mettre les Couleurs de la combinaison sur Mesurées pour les calibrer ici"
 }

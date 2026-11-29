@@ -138,7 +138,7 @@ class RenderSimple(Stage):
                    "renders it with its sliders (sky, contrast, saturation, noise).")
     deps = ("stack",)
     Params = RenderSimpleParams
-    version = "13"         # 2: the emission anchor of the output preparation (the H-alpha of Classic was violet on
+    version = "14"         # 2: the emission anchor of the output preparation (the H-alpha of Classic was violet on
     key_label = "13"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
                            # heart_a7s);
                            # 3: the Raw stack exit's sky made grey (it had the green of the light pollution);
@@ -156,6 +156,7 @@ class RenderSimple(Stage):
                            # 12: the default rendering is the published screen transfer alone: the sky at 0.25, no faint
                            # tones lift (they were 0.20 and 0.8)
                            # 13: a fusion or a combination is not cropped either (the whole frame, the user crops)
+                           # 14: a combination whose colours are per filter keeps its filters, rendered apart (filters.npy)
 
     def run(self, ctx: Context, p: RenderSimpleParams) -> None:
         from ..render.simple import SimpleRenderEngine, SimpleSettings, image_stats
@@ -248,6 +249,9 @@ class RenderSimple(Stage):
                 "drizzle_scale": float(ctx.load_json("stack", "drz_meta.json").get("scale", 1.0)),
                 "origin": origin}
         del lin
+        if fused and meta.get("colours") == "per_filter":
+            ctx.progress(0.6, "the filters")
+            self.per_filter(ctx, prep, meta, r.ops, shown)
         if denoised:
             ctx.progress(0.65, "raw stack")
             raw = image_in(ctx, skip_denoise=True).img          # the same blocks, the stack's own noise
@@ -270,3 +274,28 @@ class RenderSimple(Stage):
         f = max(1, int(np.ceil(max(x1 - x0, y1 - y0) / 1600)))
         img = eng.render(SimpleSettings(), 1.0 / f).final.numpy()
         ctx.preview("output", img[:, y0 // f:y1 // f, x0 // f:x1 // f])
+
+    @staticmethod
+    def per_filter(ctx: Context, prep: dict, meta: dict, ops: list[str], shown: np.ndarray) -> None:
+        """A combination whose colours are per filter (stages/combine.py, Colours): its balanced filters (its inputs
+        through the balance its run wrote: combine.run_filters) saved beside the mix (filters.npy) with their
+        statistics and what the render mixes (prep_simple.json's ``filters``), which the render stretches apart and
+        mixes (render/simple.per_filter). Only when the Output reads the combination as it is: a block between them
+        other than a Color (which does nothing after such a combination) changes the mix only, and the render then
+        stretches the mix (said in the log)."""
+        from ..core.workflow import base
+        from ..render.simple import FLOOR_BOX, filter_stats
+        from .combine import run_filters
+        others = [e for e in ops if base(e) != "color"]
+        if others:
+            ctx.log(f"colours per filter: the blocks between the combination and the Output ({', '.join(others)}) "
+                    "change its mix, not its filters; the mix is stretched as one image")
+            return
+        roles, planes, _valid = run_filters(ctx.input("stack", "drz_meta.json").parent)
+        mix = meta["mix"]
+        if list(mix["roles"]) != roles or planes.shape[1:] != shown.shape:
+            raise StageError("the combination's filters do not match its result: run the combination again")
+        ctx.save("filters.npy", planes)
+        prep["filters"] = {"roles": roles, "matrix": mix["matrix"], "adjust": mix.get("adjust") or {},
+                           "stats": filter_stats(planes, shown, FLOOR_BOX)}
+        ctx.log(f"colours per filter: {', '.join(roles)} stretched each on its own, then mixed")

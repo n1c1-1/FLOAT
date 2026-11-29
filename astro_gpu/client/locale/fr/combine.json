@@ -92,5 +92,7 @@
   "Combine layers has no workflow of its own, only its stars' setting can be tried as a variant": "Combiner calques n'a pas de workflow à lui, seul son réglage des étoiles s'essaie en variante",
   "The draft tried apart on a variant of the workflow; what is there stays as it is": "Le brouillon essayé à part sur une variante du workflow ; ce qui existe reste tel quel",
   "flux calibration": "calibration en flux",
-  "Flux calibration: the gain the files' headers give (their flux calibration, AB system), which puts this filter in the reference's flux units.": "Calibration en flux : le gain que donnent les en-têtes des fichiers (leur calibration en flux, système AB), qui met ce filtre dans les unités de flux de la référence."
+  "Flux calibration: the gain the files' headers give (their flux calibration, AB system), which puts this filter in the reference's flux units.": "Calibration en flux : le gain que donnent les en-têtes des fichiers (leur calibration en flux, système AB), qui met ce filtre dans les unités de flux de la référence.",
+  "H-beta share": "Part H-bêta",
+  "The share of the H-alpha line added as its H-beta (486 nm) to the filter that holds it. By default the share without dust (H-alpha / H-beta = 2.86, scaled by the filters' widths); dust lowers it.": "La part de la raie H-alpha ajoutée comme son H-bêta (486 nm) au filtre qui le contient. Par défaut la part sans poussière (H-alpha / H-bêta = 2,86, mise à l'échelle des largeurs des filtres) ; la poussière la réduit."
 }

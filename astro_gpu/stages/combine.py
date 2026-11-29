@@ -159,6 +159,21 @@ gives them neutral (``neutral_stars``; the setting Stars, Neutral by default): t
 nebula, then their plain mean in red, green and blue, no weight fitted. Stars: Palette sends them through the hues, as
 before the blocks' version 9. The broadband types keep the stars' colours as recorded: they are the true ones.
 
+Colours (the setting Colours): how the combination's picture is brought to the screen. Measured: one colour-preserving
+stretch of the mix (Lupton et al. 2004, PASP 116, 133: the luminance stretched, the three channels scaled with it),
+so the colours on the screen are the ratios of the linear mix, the measured ones; the colour balance of a broadband
+mix is the Color block's after it. Per filter: each filter stretched on its own, then mixed (Rector et al. 2007, the
+method of the Hubble Heritage images: each filter's greyscale image stretched to show its own structure, then given
+its hue and the layers added; render/simple.per_filter). A narrow-band line is tens to thousands of times brighter
+than the continuum around it, so one stretch of the mix shows the line saturated and the continuum faint (on M82 in
+B, V, I and H-alpha: an orange disk, a saturated red core), where the filters stretched apart show each its own
+structure (the white disk, the brown dust lanes). Each filter's curve is its own (black point, white point, its sky
+at the Sky setting), adjustable per filter (Black, Stretch); the colour is then the filters' curves and hues, so the
+Color block after such a combination has nothing to balance and does nothing (it says so). By default (Colours:
+"auto", ``colours_of``) a recipe with a narrow-band filter (a narrow-band recipe, a line whose continuum is taken off,
+or whose H-beta is added) is Per filter, a broadband one (RGB, LRGB) Measured. A recipe composed as lightness and
+colour (LRGB) has no mix of filters to stretch apart: Measured only.
+
 The result's valid area is where every input has data. Its scale: the first input's (its level kept). Any workflow may
 feed any port; a port with no workflow is the empty state, and the block waits for it.
 """
@@ -215,6 +230,11 @@ HBETA_NM = 486.1
 CASE_B = 2.86
 #: a recipe parameter's default its operation works out (the H-beta share, from the filters' widths)
 AUTO = "auto"
+#: how a combination's colours are made on the screen (module docstring, Colours): "mix" (Measured), one
+#: colour-preserving stretch of the mix (the colours of the linear mix kept); "per_filter", each filter stretched on its
+#: own before the mix (render/simple.per_filter); "auto", the recipe's rule (``colours_of``)
+COLOURS = (AUTO, "mix", "per_filter")
+MEASURED, PER_FILTER = COLOURS[1], COLOURS[2]
 
 
 # ---------------------------------------------------------------------------------------------- the shared steps
@@ -583,6 +603,79 @@ def continuum_scale(line: np.ndarray, cont: np.ndarray, valid: np.ndarray, top_l
     return float(np.median(fl[ok] / fc[ok])), int(ok.sum())
 
 
+def has_line_filter(spec: dict) -> bool:
+    """Whether a recipe has a narrow-band filter: a narrow-band recipe, a line whose continuum it takes off, or whose
+    H-beta it adds (module docstring, Colours)."""
+    o = spec.get("output") or {}
+    return bool(spec.get("narrowband")) or bool(o.get("hbeta_line")) or \
+        any(s.get("op") == "continuum_subtract" for s in spec.get("steps") or [])
+
+
+def per_filter_problem(spec: dict) -> str:
+    """Why a recipe's colours cannot be made per filter ("" when they can): one composed as lightness and colour has
+    no mix of filters to stretch apart."""
+    return "lightness" if (spec.get("output") or {}).get("lightness") is not None else ""
+
+
+def colours_of(p, spec: dict) -> str:
+    """How the combination's colours are made (``MEASURED`` or ``PER_FILTER``): the block's setting Colours, its
+    default "auto" the recipe's rule (Per filter with a narrow-band filter); Measured for a recipe that cannot."""
+    if per_filter_problem(spec):
+        return MEASURED
+    v = getattr(p, "colours", AUTO) if p is not None else AUTO
+    if v == AUTO:
+        return PER_FILTER if has_line_filter(spec) else MEASURED
+    return v
+
+
+def read_inputs(inputs: list[dict], spec: dict) -> tuple[dict[str, np.ndarray], np.ndarray]:
+    """The channels a combination reads ({role: (H, W) float32}, ``channel_of``) and the pixels every input covers.
+    OSError when an input is not there."""
+    raw, valid = {}, None
+    for inp in inputs:
+        src = Path(inp["dir"])
+        a = np.load(src / IMAGES[inp.get("image", "output")][1], mmap_mode="r")
+        raw[inp["role"]] = np.asarray(channel_of(np.asarray(a), inp.get("channel") or recipes.default_channel(
+            spec, inp["role"])), np.float32)
+        v = np.load(src / "valid.npy")
+        valid = v if valid is None else (valid & v)
+    if valid is None:
+        raise OSError("the combination read no input")
+    return raw, valid
+
+
+def apply_maps(maps: dict, chans: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """The balanced channels: each its linear map of the channels read (``Combination.steps``' ``maps``; full or
+    reduced: a map is linear, so the block means of the balanced channels are the map of the block means)."""
+    out = {}
+    for r, (coef, off) in maps.items():
+        shape = next(iter(chans.values())).shape
+        acc = np.full(shape, np.float32(off), np.float32)
+        for k, c in coef.items():
+            acc += np.float32(c) * chans[k]
+        out[r] = acc
+    return out
+
+
+def run_filters(result_dir) -> tuple[list[str], np.ndarray, np.ndarray]:
+    """(the roles, (n, H, W) their balanced filters before their weights, the pixels every input covers) of a
+    combination's result whose colours are per filter: the inputs its run read (drz_meta.json's ``mix``) through the
+    balance its run wrote (its ``maps``), each filter 0 outside the covered pixels. OSError when an input is not
+    there."""
+    meta = json.loads((Path(result_dir) / "drz_meta.json").read_text(encoding="utf-8"))
+    mix_ = meta["mix"]
+    raw, valid = read_inputs(mix_["inputs"], {})
+    maps = {r: ({k: float(c) for k, c in m["coef"].items()}, float(m["offset"]))
+            for r, m in meta["balance"]["maps"].items()}
+    bal = apply_maps(maps, raw)
+    roles = list(mix_["roles"])
+    out = np.zeros((len(roles), *valid.shape), np.float32)
+    for k, r in enumerate(roles):
+        out[k] = bal[r]
+        out[k][~valid] = 0
+    return roles, out, valid
+
+
 def recipe_value(p, spec: dict, name: str):
     """The value of a recipe's parameter: the block's own setting of that name (the four types' parameters), else the
     user's value in ``values`` (checked against the recipe), else the recipe's default."""
@@ -756,6 +849,22 @@ class CombinationParams(StageParams):
     #: recipe copied into the project; empty for a project saved before recipes (its type's frozen recipe)
     recipe: dict = P({}, label="Recipe", level="internal",
                      help="The recipe of the combination, as copied into the project.")
+    #: set by the combination's editor (Colours); its default "auto" is no part of a key (core/store)
+    colours: str = P(AUTO, label="Colours", level="internal", choices=list(COLOURS),
+                     help="How the combination's colours are made on the screen. Measured: one stretch of the mix, "
+                          "the colours of the linear mix kept. Per filter: each filter stretched on its own, then "
+                          "mixed. Automatic: Per filter when the recipe has a narrow-band filter, else Measured.")
+    #: set by the combination's editor (each filter's card, Colours: Per filter): {port: {"black", "stretch"}}
+    stretches: dict = P({}, label="Filter stretches", level="internal",
+                        help="Each filter's own curve when the colours are made per filter: Black, the black point "
+                             "raised (0 to 1); Stretch, its sky's level as a multiple of the Sky setting (1: at it).")
+
+    @field_validator("colours")
+    @classmethod
+    def _known_colours(cls, v: str) -> str:
+        if v not in COLOURS:
+            raise ValueError(f"colours {v!r} is not one of {COLOURS}")
+        return v
 
 
 def _stars_setting():
@@ -933,7 +1042,12 @@ class Combination(Stage):
                                                     "gains": {r: [float(g), why] for r, (g, why) in notes.items()},
                                                     "noise": noise}} | (
                                            # said only when so: the metadata of any other combination unchanged
-                                           {"flux_calibrated": True} if flux_calibrated else {}))
+                                           {"flux_calibrated": True} if flux_calibrated else {}) | (
+                                           # the colours per filter: what the render stretches apart and mixes
+                                           {"colours": PER_FILTER, "mix": self.mix_of(p, spec, inputs)}
+                                           if colours_of(p, spec) == PER_FILTER else {}))
+        if colours_of(p, spec) == PER_FILTER:
+            ctx.log("colours per filter: each filter is stretched on its own before the mix")
         # the reference row's plate solution: the combination is on its grid and crops nothing, so it is the same
         # solution; the files of its Astrometry stages are handed on as Align on does, the blocks after read them
         from .align_on import AlignOn
@@ -945,6 +1059,22 @@ class Combination(Stage):
         v = np.moveaxis(rgb, 0, -1)
         lo, hi = np.percentile(v[valid_all], 1), np.percentile(v[valid_all], 99.7)
         ctx.preview("fusion", np.clip((v - lo) / max(hi - lo, 1e-6), 0, 1) ** 0.5)
+
+    def mix_of(self, p, spec: dict, inputs: list[dict]) -> dict:
+        """What a render whose colours are per filter mixes (render/simple.per_filter): {"roles", "matrix" (rows R, G,
+        B, a column per filter, its weight in: the weights act after each filter's own stretch), "adjust" (each
+        filter's own curve: the setting ``stretches``), "inputs" (what it read, the render reads them again:
+        ``run_filters``)}; the stars alone made neutral mix as the plain mean."""
+        roles, mat = output_matrix(p, spec)
+        if self.stars_neutral(p, spec, inputs):
+            mat = [[1.0 / len(roles)] * len(roles) for _ in range(3)]
+        w = [float(p.weights.get(r, 1.0)) for r in roles]
+        ports = recipes.roles(spec)
+        return {"roles": list(roles), "matrix": [[float(v) * w[k] for k, v in enumerate(row)] for row in mat],
+                "adjust": {r: dict(a) for r, a in (getattr(p, "stretches", None) or {}).items() if r in roles},
+                "inputs": [{"role": i["role"], "dir": str(i["dir"]), "image": i.get("image", "output"),
+                            "channel": i.get("channel", recipes.default_channel(spec, i["role"]))}
+                           for i in inputs if i["role"] in ports]}
 
     def mix_balanced(self, ctx: Context, p, spec: dict, inputs: list[dict], chans: dict[str, np.ndarray],
                      skies: dict[str, tuple[float, float]], tops: dict[str, float], valid: np.ndarray) -> np.ndarray:
@@ -1147,7 +1277,8 @@ class CombineSHO(NarrowbandCombination):
     # 9: the stars alone come out neutral (the setting Stars), no longer through the hues
     # 10: the filters balanced on the signal by default (the setting Balance; On sky: the equalisation as before)
     # 11: On sky the default again (the default On signal of 10 was tuned on two test images); On signal a choice
-    version = "11"
+    # 12: the colours per filter by default (the setting Colours): the result says what its render mixes
+    version = "12"
     key_label = "9"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
 
@@ -1167,8 +1298,8 @@ class CombineHO(NarrowbandCombination):
                    "colour image: the O III equalised to the H-alpha, then each filter a hue (H-alpha red, O III "
                    "green and blue).")
     Params = HOParams
-    # 8, 9, 10, 11: as the S-H-O block's
-    version = "11"
+    # 8, 9, 10, 11, 12: as the S-H-O block's
+    version = "12"
     key_label = "9"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
 
@@ -1221,7 +1352,8 @@ class CombineRecipe(Combination):
     # 5: a linear match of filters whose files' headers carry a flux calibration is made by it, not fitted
     # 6: a recipe's H-alpha line brings its H-beta to the channel whose filter holds 486 nm, by the filters' widths
     #    (the HaRGB recipe 2: the setting H-beta share, where a fixed fifth went to the blue)
-    version = "6"
+    # 7: a recipe with a narrow-band filter has its colours per filter by default (the setting Colours)
+    version = "7"
     key_label = "2"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
     def spec(self, p) -> dict:

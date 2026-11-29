@@ -84,7 +84,7 @@ def test_four_blocks_on_one_base_class_each_with_its_named_inputs_parameters_and
         spec = c().spec(None)
         assert [s["op"] for s in spec["steps"]] == ["neutralise_sky", "equalise"] and spec["steps"][1]["reference"] == "Ha"
         assert spec["output"]["lightness"] is None and spec["output"]["strength"] == 1.0
-    assert (C.CombineSHO.version, C.CombineHO.version) == ("11", "11")
+    assert (C.CombineSHO.version, C.CombineHO.version) == ("12", "12")
     ho = C.CombineHO.Params()
     assert (ho.hue_ha, ho.hue_oiii) == (0.0, 180.0) and not hasattr(ho, "hue_sii")
     assert not {"hue_r", "lightness", "smoothing"} & set(C.CombineRGB.Params.model_fields)
@@ -689,7 +689,8 @@ def test_a_colour_block_runs_on_a_combination_with_the_solution_it_handed_on(tmp
     (sol / "manifest.json").write_text(json.dumps({"metrics": {"solved": True}}), encoding="utf-8")
     ins = [{"role": r, "channel": "L", "pid": i, "dir": str(tmp_path / r.lower()), "wcs": str(sol / "wcs.fits"),
             "grid": ["g", 1]} for i, r in ((1, "Ha"), (2, "OIII"))]
-    comb = _run(tmp_path, C.CombineHO, C.CombineHO.Params(inputs=ins, solution={"astrometry": str(sol), "catalogs": str(sol)}))
+    comb = _run(tmp_path, C.CombineHO, C.CombineHO.Params(inputs=ins, solution={"astrometry": str(sol), "catalogs": str(sol)},
+                                                          colours="mix"))      # (per filter: Colour does nothing)
     assert (comb / "gaia_xp.npz").is_file() and (comb / "wcs.fits").is_file()
     out = tmp_path / "color"
     pr = _Project(tmp_path, {"combine_ho": comb, "stack": comb, "catalogs": comb, "color": out}, ["combine_ho", "color"])
@@ -889,7 +890,7 @@ def test_the_balance_reads_in_french_and_leaves_the_keys_of_a_project_that_store
     assert Keys(p).key(f.id, "combine_ho") == before
     f.params["combine_ho"] = {"balance": "signal"}
     assert Keys(p).key(f.id, "combine_ho") != before
-    assert (C.CombineHO.version, C.CombineSHO.version, C.CombineRecipe.version) == ("11", "11", "6")
+    assert (C.CombineHO.version, C.CombineSHO.version, C.CombineRecipe.version) == ("12", "12", "7")
     assert (C.CombineHO.key_label, C.CombineSHO.key_label, C.CombineRecipe.key_label) == ("9", "9", "2")
 
 

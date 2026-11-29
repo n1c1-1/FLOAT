@@ -59,6 +59,11 @@ NO_BALANCE = ("no colour balance: the factors stay 1 (red, green and blue as rec
 FLUX_CALIBRATED = ("colours from the header flux calibration (AB / F_nu): the filters are in one flux system, no star "
                    "fit, factors 1")
 
+#: what the log says after a combination whose colours are made per filter
+PER_FILTER = ("no colour balance: the combination before this block makes its colours per filter (each filter "
+              "stretched on its own, then given its hue), so they come from the filters' curves and hues, not from a "
+              "balance of the stars; factors 1. Set the combination's Colours to Measured to calibrate them here")
+
 #: a star is saturated as Siril's photometry judges it: a pixel within its aperture at or above the photometry's
 #: "maximum pixel value" makes its measure invalid (src/algos/photometry.c, getPhotometryData: a pixel of aperture
 #: weight above 0 not inside (minval, maxval) sets valid = FALSE), and the photometric and spectrophotometric colour
@@ -118,7 +123,8 @@ class Color(Stage):
     # stack's saturation map, a star is saturated as Siril judges it (a pixel of its aperture at 60000/65535 of the full
     # range), no longer above 45 % of the image's brightest pixels; 8: no balance guessed from the image when the stars
     # cannot calibrate (factors 1), none either after filters put in one flux system by their headers' calibration
-    version = "8"
+    # 9: none after a combination whose colours are made per filter (factors 1, said)
+    version = "9"
     key_label = "6"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
     def auto(self, ctx: Context) -> dict[str, Auto]:
@@ -135,6 +141,11 @@ class Color(Stage):
         from ..core.workflow import MONO_NO_COLOUR
         if ctx.has("inventory") and ctx.metric_of("inventory", "mono"):
             raise StageError(MONO_NO_COLOUR)
+        if per_filter(ctx):                            # a combination's colours made per filter: nothing to balance
+            self.unit(ctx)
+            ctx.metric("per_filter", True)
+            ctx.log(PER_FILTER)
+            return
         if flux_calibrated(ctx):                       # the filters in one flux system by their headers
             self.unit(ctx)
             ctx.metric("flux_calibrated", True)
@@ -198,6 +209,15 @@ class Color(Stage):
         Color.unit(ctx)
         ctx.log(NO_BALANCE)
         ctx.fallback(reason)
+
+
+def per_filter(ctx: Context) -> bool:
+    """Whether the image Color reads is a combination whose colours are made per filter (stages/combine.py,
+    Colours: its metadata's "colours")."""
+    try:
+        return ctx.load_json("stack", "drz_meta.json").get("colours") == "per_filter"
+    except (StageError, OSError, ValueError, AttributeError):
+        return False
 
 
 def flux_calibrated(ctx: Context) -> bool:

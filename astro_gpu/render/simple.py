@@ -22,6 +22,18 @@ In place of the midtones transfer function, a layer may take the colour-preservi
 point: a logarithm for the bright tones, where the transfer function flattens an object hundreds of times brighter
 than the sky near white. The faint tones, the contrast and the saturation follow it as they follow the automatic one.
 
+A combination whose colours are made per filter (stages/combine.py, Colours: Per filter) is rendered from its filters,
+not from its mix (``per_filter``): each filter stretched on its own, then the filters mixed by the recipe's hues or
+matrix (Rector, Levay, Frattare, English & Pu'uohau-Pummill 2007, AJ 133, 598: each filter's greyscale image is
+stretched to show its own structure, then given its hue and the layers added). Each filter's curve is the automatic
+one on its own statistics (``filter_curve``): black at its median - 2.8 MAD, white at its 99.995th percentile, its
+median sky at the Sky setting. The mix adds the filters' signal above their skies (each sky's mean level once
+through its curve: the noise of a sky through a curve concave there lowers its mean below its median's level, more for
+a noisy filter) through the matrix, and the sky shown is one grey (``filter_sky``): the filters' sky levels averaged
+by their share of the luminance, so that a matrix whose rows do not sum to 1 (a line added to a broadband filter), or
+filters of unequal noise, leave the sky neutral. A pixel over 1 is
+brought under it with its colour kept, then the faint tones, the contrast and the saturation, as for any image.
+
 Every statistic comes from prep_simple.json, measured once on the whole image at full resolution: a reduced preview,
 the full image and a region of it share one curve, so a region is the crop of the full rendering.
 """
@@ -326,6 +338,109 @@ def arcsinh_headroom(st: dict, saturation: float, linked: bool = True) -> float:
     return max(1.0 + max(float(saturation), 0.0) * (ratio - 1.0), 1.0)
 
 
+#: a filter's own adjustments of its curve (Colours: Per filter), {"black": share 0..1 of the way of its black point
+#: (``black_point``, added to the Sky setting's), "stretch": its sky's level as a multiple of the Sky setting}
+FILTER_BLACK, FILTER_STRETCH = 0.0, 1.0
+#: the highest sky level a filter's Stretch may ask for
+FILTER_SKY_MAX = 0.9
+
+
+def filter_stats(planes: np.ndarray, valid: np.ndarray, box: float = FLOOR_BOX) -> list[dict]:
+    """The statistics of each filter of a combination (n, H, W) on its covered pixels: median, MAD, 99.995th
+    percentile (``image_stats``'s), and its darkest sky (``sky_floor``, squares of ``box`` px)."""
+    v = valid if valid.any() else np.ones_like(valid)
+    out = []
+    for a in planes:
+        x = np.asarray(a, np.float32)
+        s = x[v]
+        med = float(np.median(s))
+        out.append({"median": med, "mad": 1.4826 * float(np.median(np.abs(s - med))),
+                    "p99995": float(np.percentile(s, 99.995)), "floor": sky_floor(x, v, max(2, int(round(box))))})
+    return out
+
+
+def filter_curve(st: dict, s, adjust: dict | None = None) -> tuple[float, float, float, float]:
+    """(black point, white point, midtone, its sky's mean level after it) of one filter's own curve (Colours: Per filter):
+    the automatic curve on the filter's statistics ``st`` (``filter_stats``), its median sky at the Sky setting times
+    the filter's Stretch, its black point raised by the Sky setting's Black point plus the filter's own Black (a share
+    of the way ``black_point`` measures, capped at 1)."""
+    a = adjust or {}
+    c0, hi, xm = _anchors(st)
+    t = min(max(float(s.sky) * float(a.get("stretch", FILTER_STRETCH)), 0.01), FILTER_SKY_MAX)
+    m = mtf_midtone(xm, t)
+    black = min(max(float(getattr(s, "black", 0.0)) + float(a.get("black", FILTER_BLACK)), 0.0), 1.0)
+    b = black_point(st, t, black) if black and "floor" in st else c0
+    hi = max(hi, b + 1e-6)
+    # the sky's mean level once through the curve: its median and its noise (the MAD, a Gaussian) through it. The
+    # curve is concave there and clips at the black point, so the noise of a sky lowers its mean below where its median
+    # lands, more for a noisier filter: mixing each filter's signal above that mean leaves every channel's sky one grey
+    z = _NOISE_Z
+    xs = np.clip((st["median"] + float(st["mad"]) * z - b) / (hi - b), 0.0, 1.0)
+    sky = float((_NOISE_W * mtf(xs, m)).sum())
+    return b, hi, m, sky
+
+
+#: the Gaussian's abscissae and weights the mean of a curve over a sky's noise is taken on (``filter_curve``)
+_NOISE_Z = np.linspace(-6.0, 6.0, 481)
+_NOISE_W = np.exp(-0.5 * _NOISE_Z ** 2) / np.exp(-0.5 * _NOISE_Z ** 2).sum()
+
+
+def stretch_filters(planes: torch.Tensor, fstats: list[dict], s, adjust: dict | None = None,
+                    roles=None) -> tuple[torch.Tensor, list[float]]:
+    """((n, h, w) each filter through its own curve (``filter_curve``) minus the level its sky lands at; the skies'
+    levels): the first half of ``per_filter``, which Post's mix of a combination's filters takes as its planes
+    (client/postmix.py). ``adjust``: {role: the filter's own adjustments}, ``roles`` naming the planes."""
+    out = torch.empty_like(planes)
+    skies = []
+    for k in range(planes.shape[0]):
+        a = (adjust or {}).get(roles[k]) if roles is not None else None
+        b, hi, m, sky = filter_curve(fstats[k], s, a)
+        torch.sub(planes[k], b, out=out[k])
+        out[k].div_(hi - b).clamp_(0, 1)
+        out[k] = mtf(out[k], m)
+        out[k].sub_(sky)
+        skies.append(sky)
+    return out, skies
+
+
+def filter_sky(mat: np.ndarray, skies) -> float:
+    """The grey level the sky of a mix of filters stretched apart is shown at: the filters' sky levels averaged by
+    their share of the luminance through the mix (``mat``: rows R, G, B, a column per filter, the intensities in)."""
+    lam = np.asarray(LUM_ROW, np.float64) @ np.asarray(mat, np.float64)
+    lam = np.clip(lam, 0, None)
+    sk = np.asarray(skies, np.float64)
+    return float((lam * sk).sum() / lam.sum()) if lam.sum() > 0 else float(sk.mean()) if sk.size else 0.0
+
+
+#: the luminance's weights (render/ops.luminance)
+LUM_ROW = (0.2126, 0.7152, 0.0722)
+
+
+def per_filter_end(y: torch.Tensor, sky: float, s) -> torch.Tensor:
+    """The end of a mix of filters stretched apart, before ``finish``: ``y`` (3, h, w), the matrix on the filters'
+    signal above their skies (``stretch_filters``), plus the sky's grey (``filter_sky``); under 0 clipped, a pixel over 1
+    divided by its largest channel (its colour kept), then the faint tones around that sky."""
+    y = (y + sky).clamp(min=0)
+    y = y / y.amax(0, keepdim=True).clamp(min=1.0)
+    if getattr(s, "faint", 0.0):
+        y = faint_tones(y, sky, float(s.faint))
+    return y
+
+
+def per_filter(planes: torch.Tensor, fstats: list[dict], mat, s, adjust: dict | None = None,
+               roles=None) -> torch.Tensor:
+    """(3, h, w): a combination's picture with its colours made per filter (module docstring), before ``finish``:
+    each filter (``planes`` (n, h, w), balanced, linear) through its own curve (``stretch_filters``), the stretched
+    filters mixed by ``mat`` (rows R, G, B, a column per filter, the intensities in), the sky one grey
+    (``per_filter_end``). The block's render and the editor's preview call it; Post's mix calls its two halves around
+    its own matrix (client/postmix.py)."""
+    S, skies = stretch_filters(planes, fstats, s, adjust, roles)
+    M = torch.as_tensor(np.asarray(mat, np.float32), device=planes.device)
+    n, h, w = S.shape
+    y = (M @ S.reshape(n, -1)).reshape(3, h, w)
+    return per_filter_end(y, filter_sky(np.asarray(mat), skies), s)
+
+
 def _smoothstep(x: torch.Tensor, a: float, b: float) -> torch.Tensor:
     t = ((x - a) / max(b - a, 1e-12)).clamp(0, 1)
     return t * t * (3 - 2 * t)
@@ -350,6 +465,8 @@ class SimpleRenderEngine:
         self.SC = float(self.prep.get("drizzle_scale", 1.0))
         self.crop = self.prep["crop"]                                    # x0, x1, y0, y1
         self._host = {"lin": torch.from_numpy(np.load(self.dir / "lin.npy"))}
+        if self.prep.get("filters") and (self.dir / "filters.npy").exists():    # a combination's colours per filter
+            self._host["filters"] = torch.from_numpy(np.load(self.dir / "filters.npy"))
         if (self.dir / "lin_raw.npy").exists():
             self._host["raw"] = torch.from_numpy(np.load(self.dir / "lin_raw.npy"))
         self.H, self.W = self._host["lin"].shape[-2:]
@@ -568,6 +685,12 @@ class SimpleRenderEngine:
     def _render(self, s: SimpleSettings, scale: float, region) -> Layers:
         f, reg, box = self._geometry(scale, region)
         st = self.prep["stats"]
+        if "filters" in self._host:                # a combination's colours per filter: from its filters
+            fp = self.prep["filters"]
+            y = per_filter(self._layer("filters", f, box), fp["stats"], fp["matrix"], s, fp.get("adjust"),
+                           fp["roles"])
+            return self._finish(self.finish(y, s), f, reg, box, region,
+                                {"stretch": "per filter", "linked": False, "noise_mix": 1.0})
         x = self._layer("lin", f, box)
         linked = bool(self.prep.get("linked", True))
         mix = float(s.noise_mix) if self.has_raw else 1.0

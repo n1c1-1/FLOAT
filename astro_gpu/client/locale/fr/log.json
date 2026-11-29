@@ -113,5 +113,7 @@
  "a single image: the noise is measured on the image, the dither check is skipped (it reads two half-stacks)": "une seule image : le bruit est mesuré sur l'image, la vérification du dithering est sautée (elle lit deux demi-empilements)",
  "cpu": "processeur",
  "flux calibration in the header: PHOTFLAM {}, pivot wavelength {} A": "calibration en flux dans l'en-tête : PHOTFLAM {}, longueur d'onde pivot {} A",
- "{} put in the units of {} by the header flux calibration (AB / F_nu): x {}": "{} mis dans les unités de {} par la calibration en flux des en-têtes (AB / F_nu) : x {}"
+ "{} put in the units of {} by the header flux calibration (AB / F_nu): x {}": "{} mis dans les unités de {} par la calibration en flux des en-têtes (AB / F_nu) : x {}",
+ "colours per filter: the blocks between the combination and the Output ({}) change its mix, not its filters; the mix is stretched as one image": "couleurs par filtre : les blocs entre la combinaison et la sortie ({}) changent son mélange, pas ses filtres ; le mélange est étiré comme une seule image",
+ "colours per filter: {} stretched each on its own, then mixed": "couleurs par filtre : {} étirés chacun pour soi, puis mélangés"
 }

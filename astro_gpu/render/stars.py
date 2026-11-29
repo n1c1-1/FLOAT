@@ -213,11 +213,11 @@ class StarsRenderEngine(SimpleRenderEngine):
         if self.prep["stats_full"].get("stretched"):    # an image already stretched (issue #43): its stars as they are
             y = (x * float(s.star_strength)).clamp(0, 1)
         else:
-            c0 = st["median"] - 2.8 * st["mad"]
-            hi = max(st["p99995"], c0 + 1e-6)
-            xm = min(max((st["median"] - c0) / (hi - c0), 1e-6), 1 - 1e-6)
-            m = min(max(mtf_midtone(xm, s.sky) / s.star_strength, 1e-6), 0.5)
-            y = mtf((x / (hi - c0)).clamp(0, 1), m).clamp(0, 1)
+            y = star_curve(x, st, s)
+        return self.star_shape(y, s, f, check)
+
+    def star_shape(self, y: torch.Tensor, s: StarSettings, f: int, check) -> torch.Tensor:
+        """The end of ``star_tone`` on the stretched stars: the small ones taken away, their size, their colour."""
         v = float(s.star_small)
         check()
         if v > 0:                                  # the share of the stars removed, the smallest first (the range's end: all)
@@ -227,6 +227,17 @@ class StarsRenderEngine(SimpleRenderEngine):
         check()
         L = ops.luminance(y)[None]
         return (L + s.star_saturation * (y - L)).clamp(0, 1)
+
+
+def star_curve(x: torch.Tensor, st: dict, s) -> torch.Tensor:
+    """The stars alone stretched (``star_tone``'s curve): black at 0 (their background is the starless image's), the
+    white point and the midtone of the whole image's statistics ``st`` (its sky at the Sky setting), the midtone
+    divided by ``star_strength``."""
+    c0 = st["median"] - 2.8 * st["mad"]
+    hi = max(st["p99995"], c0 + 1e-6)
+    xm = min(max((st["median"] - c0) / (hi - c0), 1e-6), 1 - 1e-6)
+    m = min(max(mtf_midtone(xm, s.sky) / s.star_strength, 1e-6), 0.5)
+    return mtf((x / (hi - c0)).clamp(0, 1), m).clamp(0, 1)
 
 
 class CombinedStarsEngine(StarsRenderEngine):
@@ -251,6 +262,57 @@ class CombinedStarsEngine(StarsRenderEngine):
         self._proxy = {}
         self.last_fit = None
         self.prep["stats_full"] = self._whole_stats(Path(stats_folder), theirs["stats"])
+        self._per_filter(Path(stats_folder), mine, theirs)
+
+    def _per_filter(self, stats_folder: Path, mine: dict, theirs: dict) -> None:
+        """Colours per filter (render/simple.per_filter): when both combinations keep their filters, the same filters
+        in the same order, each filter of the stars goes through the curve of that filter of the whole image (the
+        starless filter with these stars on it, as ``_whole_stats``), so that a star keeps the hue its filter gives the
+        nebula (its sky level, the filter's Stretch of the starless combination in); then the stars' mix (its hues, or
+        the plain mean of neutral stars)."""
+        self._fstats = None
+        a, b = mine.get("filters"), theirs.get("filters")
+        if not a or not b or list(a["roles"]) != list(b["roles"]):
+            return
+        try:
+            planes = np.load(self.dir / "filters.npy")
+            base = np.load(stats_folder / "filters.npy", mmap_mode="r")
+            valid = np.load(stats_folder / "valid.npy")
+        except (OSError, ValueError):
+            return
+        if planes.shape != tuple(base.shape) or valid.shape != planes.shape[1:]:
+            return
+        from .simple import filter_stats
+        self._host["filters"] = torch.from_numpy(planes)
+        self._fstats = filter_stats(np.asarray(base, np.float32) + planes, valid)
+        self._fmix = np.asarray(a["matrix"], np.float32)
+        self._froles, self._fadjust = list(b["roles"]), dict(b.get("adjust") or {})
+
+    def _star_layer(self, s: StarSettings, f: int, box, part: str, stop=None) -> torch.Tensor:
+        if getattr(self, "_fstats", None) is None:
+            return super()._star_layer(s, f, box, part, stop)
+        key = ("filters", f, tuple(box) if box is not None else None, s.sky, s.star_strength, s.star_small,
+               s.star_size, s.star_saturation)
+        hit = getattr(self, "_star_cache", None)
+        if hit is not None and hit[0] == key:
+            y = hit[1]
+        else:
+            x = self._layer("filters", f, box)
+            from types import SimpleNamespace
+
+            from .simple import FILTER_SKY_MAX, FILTER_STRETCH
+            k = []
+            for i, st in enumerate(self._fstats):            # each filter's sky where its starless curve puts it
+                a = self._fadjust.get(self._froles[i]) or {}
+                t = min(max(float(s.sky) * float(a.get("stretch", FILTER_STRETCH)), 0.01), FILTER_SKY_MAX)
+                k.append(star_curve(x[i], st, SimpleNamespace(sky=t, star_strength=s.star_strength)))
+            k = torch.stack(k)
+            n, h, w = k.shape
+            y = (torch.from_numpy(self._fmix).to(k.device) @ k.reshape(n, -1)).reshape(3, h, w).clamp(min=0)
+            y = y / y.amax(0, keepdim=True).clamp(min=1.0)
+            y = self.star_shape(y, s, f, stop or (lambda: None))
+            self._star_cache = (key, y)
+        return y.clone() if part == "stars" else y
 
     def _whole_stats(self, stats_folder: Path, starless: dict) -> dict:
         """The statistics the stars are stretched with: those of the whole image, the starless combination's Output with

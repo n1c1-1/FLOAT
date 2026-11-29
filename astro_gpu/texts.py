@@ -195,6 +195,15 @@ _METRIC_ROWS: list[tuple] = [
     ("continuum_scale", "Continuum scale", "", ".4g", "The line filter's flux over the broadband filter's on the "
                                                       "field's stars: the continuum taken off the line."),
     ("continuum_stars", "Continuum stars", "", "d", "Stars the continuum's scale was measured on."),
+    ("hbeta_share", "H-beta share", "", ".4g", "The share of the H-alpha line added as its H-beta to the filter that "
+                                               "holds 486 nm."),
+    # the filters' flux calibration in their files' headers (stages/image.py, stages/color.py)
+    ("flux_calibration", "Flux calibration", "", "", "The image file's header carries a flux calibration."),
+    ("flux_calibrated", "Header calibration", "", "", "The colours come from the filters' header flux calibration: "
+                                                      "no star fit."),
+    # a combination whose colours are made per filter (stages/combine.py, stages/color.py)
+    ("per_filter", "Colours per filter", "", "", "The combination before makes its colours per filter: no balance "
+                                                 "here."),
     # register
     ("reference_frame", "Reference frame", "", "", "The frame all the others are aligned on."),
     ("aligned", "Aligned frames", "", "d", "Frames that could be aligned."),
@@ -339,6 +348,7 @@ VALUE_TEXTS: dict[str, str] = {
     "channel medians": "median of each channel",
     "sky level of the Gradient block": "sky level of the Gradient block",
     "camera-colour polynomial, made grey": "smooth sky of each channel, made grey",
+    "fusion's background neutralisation": "fusion's background neutralisation",
 }
 #: texts of the interface the formatting needs
 #: the hover of a colour stars' magnitude limit bounded by the star spectra installed (api._bounded_by_spectra)
@@ -510,6 +520,8 @@ CHOICE_TEXTS: dict[str, str] = {
     "neutral": "Neutral", "palette": "Palette",
     # the narrow-band combinations' balance of the filters (stages/combine.BALANCES)
     "sky": "On sky", "signal": "On signal",
+    # how a combination's colours are made on the screen (stages/combine.COLOURS)
+    "mix": "Measured", "per_filter": "Per filter",
     # the Denoise block's methods and adaptation lengths (stages/denoise.py)
     "measured": "Image shape", "instrument": "Instrument PSF", "newton": "Newtonian", "refractor": "Refractor",
     "sct": "Schmidt-Cassegrain", "lens": "Photo lens",
