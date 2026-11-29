@@ -378,8 +378,14 @@ PATTERNS: list[tuple[re.Pattern, str, tuple]] = [
          "colours calibrated, from the header ({0}): the Output does not balance them again", ()),
         (r"^colour mosaic pattern: (\d+) peaks notched \(strongest (\d+) x the spectrum around\)$",
          "colour mosaic pattern: {0} peaks notched (strongest {1} x the spectrum around)", ()),
-        (r"^(.+): its stars match none of the reference's: not the same field$",
-         "{0}: its stars match none of the reference's: not the same field", ()),
+        (r"^too few stars in common with the reference: (\d+) of this image's (\d+) stars match one of its (\d+); not "
+         r"the same field, or too few stars shared$",
+         "too few stars in common with the reference: {0} of this image's {1} stars match one of its {2}; not the same "
+         "field, or too few stars shared", ()),
+        (r"^too few stars in common with the reference \((\d+) of this image's (\d+) stars match one of its (\d+)\): "
+         r"both images carry a plate solution, choose the Plate solutions method$",
+         "too few stars in common with the reference ({0} of this image's {1} stars match one of its {2}): both images "
+         "carry a plate solution, choose the Plate solutions method", ()),
         (r"^the instrument's star needs the scale of the image: place the Astrometry block$",
          "the instrument's star needs the scale of the image: place the Astrometry block", ()),
         # the night test pass: an empty or damaged frame, named

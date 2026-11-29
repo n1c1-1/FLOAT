@@ -144,8 +144,34 @@ def test_an_image_without_its_stars_is_said_plainly(tmp_path):
 def test_two_different_fields_are_refused(tmp_path):
     ref, _ = render(field(seed=1), (H, W))
     img, _ = render(field(seed=9), (H, W), seed=5)
-    with pytest.raises(StageError, match="not the same field"):
+    with pytest.raises(StageError, match="too few stars in common with the reference: .*not the same field") as e:
         align(tmp_path, img, ref)
+    # said in French with its numbers, never "this image" left in English (the tester's Align on of an H-alpha)
+    from astro_gpu.client import i18n
+    from astro_gpu.client.services.run import engine_text
+    was = i18n.language()
+    try:
+        i18n.set_language("fr")
+        fr = engine_text(str(e.value))
+    finally:
+        i18n.set_language(was)
+    assert fr.startswith("trop peu d'étoiles communes") and "this image" not in fr
+
+
+def test_too_few_common_stars_between_two_solved_files_name_the_plate_method(tmp_path):
+    """The same field with few stars in common (an H-alpha on a broadband image): when both files carry a plate
+    solution, the block says to choose that method (it does not switch to it by itself)."""
+    from astropy.io import fits
+    from astropy.wcs import WCS
+    ref, _ = render(field(seed=1), (H, W))
+    img, _ = render(field(seed=9), (H, W), seed=5)
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix, w.wcs.crval, w.wcs.cdelt = [W / 2, H / 2], [148.97, 69.68], [-1e-4, 1e-4]
+    f = tmp_path / "solved.fits"
+    fits.PrimaryHDU(img[0], header=w.to_header()).writeto(f)
+    with pytest.raises(StageError, match="both images carry a plate solution, choose the Plate solutions method"):
+        align(tmp_path, img, ref, own_file=str(f), ref_file=str(f))
 
 
 def test_a_block_without_its_reference_says_what_to_wire(tmp_path):

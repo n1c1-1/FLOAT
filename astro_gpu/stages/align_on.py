@@ -81,13 +81,30 @@ def _map_on_grid(fn, shape: tuple[int, int], step: int = 32):
             RectBivariateSpline(ys, xs, iy, kx=3, ky=3)(yy, xx).astype(np.float32))
 
 
+#: why the stars cannot align the image (said in the block, translated by the client)
+FEW_STARS = ("this image has too few stars to align it. An image without its stars cannot be aligned by itself: align "
+             "the image that has them, then take them off (Stars/background after this block)")
+FEW_COMMON = ("too few stars in common with the reference: {n} of this image's {m} stars match one of its {r}; not the "
+              "same field, or too few stars shared")
+#: the same, when both images carry a plate solution: the method that needs no stars is named
+USE_PLATE = ("too few stars in common with the reference ({n} of this image's {m} stars match one of its {r}): both "
+             "images carry a plate solution, choose the Plate solutions method")
+
+
+class StarsUnmatched(StageError):
+    """The stars of the image match too few of the reference's (FEW_COMMON); ``counts``: its fields."""
+
+    def __init__(self, n: int, m: int, r: int):
+        self.counts = {"n": n, "m": m, "r": r}
+        super().__init__(FEW_COMMON.format(**self.counts))
+
+
 def map_from_stars(ref: np.ndarray, cat: np.ndarray, shape: tuple[int, int], name: str, size: tuple[int, int]):
     """The map of the reference grid's pixels into the image (``size``: its own (H, W)), from their stars; (map, matched
     stars, residual px)."""
     H, W = shape
     if min(len(ref), len(cat)) < SPARSE_MIN_MATCHES:
-        raise StageError(f"{name}: too few stars to align it. An image without its stars cannot be aligned by itself: "
-                         "align the image that has them, then take them off (Stars/background after this block)")
+        raise StageError(FEW_STARS)
     a, b = ref[:, :2], cat[:, :2]
     tree = cKDTree(b)
     s, t, _tri = triangle_similarities(a[:TRIANGLE_STARS], b[:TRIANGLE_STARS], max_scale=MAX_SCALE)
@@ -99,11 +116,14 @@ def map_from_stars(ref: np.ndarray, cat: np.ndarray, shape: tuple[int, int], nam
         score = (len(i), -float(np.sum(d ** 2)))
         if score > top:
             best, top = (s1, t1), score
+    inside = 0
     if best is not None:
         z = best[0] * za + best[1]
         inside = int(np.sum((z.real >= 0) & (z.real < size[1]) & (z.imag >= 0) & (z.imag < size[0])))
     if best is None or top[0] < SPARSE_MIN_MATCHES or top[0] < MIN_MATCHED * min(inside, len(cat)):
-        raise StageError(f"{name}: its stars match none of the reference's: not the same field")
+        # how many of its stars the best match put on one of the reference's: few is all the stars can tell; the
+        # same field with few stars in common and two different fields look alike here
+        raise StarsUnmatched(int(top[0]), len(cat), len(ref))
     s1, t1 = best
     for _ in range(3):
         z = s1 * za + t1
@@ -188,12 +208,23 @@ class AlignOn(Stage):
             wcs_a = plate_solution(ref["path"])
             wcs_r = plate_solution(ref["wcs"]) if ref.get("wcs") else None
             if wcs_a is None or wcs_r is None:
-                what = "this image" if wcs_a is None else "the reference image"
-                raise StageError(f"{what} has no plate solution in its file: align through the stars instead")
+                raise StageError("this image has no plate solution in its file: align through the stars instead"
+                                 if wcs_a is None else
+                                 "the reference image has no plate solution in its file: align through the stars "
+                                 "instead")
             wp = reprojection_map(wcs_r, wcs_a, (H, W))
             ctx.log("aligned through the plate solutions of the two files")
         else:
-            wp, n, rms = map_from_stars(stars_of(rimg), stars_of(full), (H, W), "this image", full.shape[-2:])
+            rs, cs = stars_of(rimg), stars_of(full)
+            try:
+                wp, n, rms = map_from_stars(rs, cs, (H, W), "this image", full.shape[-2:])
+            except StarsUnmatched as e:
+                # both files carry a plate solution: the method that needs no stars is named (chosen in the block,
+                # never switched to behind the user's back)
+                if ref.get("path") and ref.get("wcs") and plate_solution(ref["path"]) is not None \
+                        and plate_solution(ref["wcs"]) is not None:
+                    raise StageError(USE_PLATE.format(**e.counts)) from None
+                raise
             ctx.log(f"aligned through {n} stars, residual {rms:.2f} px")
             ctx.metric("matched_stars", int(n))
             ctx.metric("residual_px", round(float(rms), 3))
