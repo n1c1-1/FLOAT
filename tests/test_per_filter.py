@@ -171,3 +171,44 @@ def test_a_colour_block_after_a_per_filter_combination_does_nothing_and_says_why
     st.run(ctx, ColorParams())
     assert np.array_equal(np.load(tmp_path / "color" / "M.npy"), np.eye(3))
     assert ctx.metrics.get("per_filter") is True and PER_FILTER in said
+
+
+def _pf_folder(d, planes, mat, roles, stats_of=None):
+    """A render_simple folder of a combination whose colours are per filter (its mix, its filters, their statistics)."""
+    from astro_gpu.render.simple import FLOOR_BOX
+    d.mkdir()
+    valid = np.ones(planes.shape[1:], bool)
+    lin = np.tensordot(np.asarray(mat, np.float32), planes, 1).astype(np.float32)
+    np.save(d / "lin.npy", lin)
+    np.save(d / "filters.npy", planes.astype(np.float32))
+    np.save(d / "valid.npy", valid)
+    (d / "prep_simple.json").write_text(json.dumps(
+        {"M": np.eye(3).tolist(), "crop": [0, planes.shape[2], 0, planes.shape[1]], "drizzle_scale": 1.0,
+         "linked": True, "stats": image_stats(lin, valid),
+         "filters": {"roles": roles, "matrix": np.asarray(mat).tolist(), "adjust": {},
+                     "stats": filter_stats(planes, valid, FLOOR_BOX)}}), encoding="utf-8")
+    return d
+
+
+def test_the_stars_of_a_per_filter_combination_go_through_each_filter_s_curve(tmp_path):
+    """The stars' combination of a per-filter combination (render/stars.CombinedStarsEngine): each filter's stars
+    through that filter's curve of the whole image, then the stars' mix: a star in the O III alone keeps the O III's
+    hue, as the nebula of its filter does."""
+    from astro_gpu.render.stars import CombinedStarsEngine, StarSettings
+    roles = ["SII", "Ha", "OIII"]
+    f = _field()
+    sl = np.stack([f[r] for r in roles])
+    st = np.zeros_like(sl)
+    st[2, 20:23, 20:23] = 5.0                                 # a star in the O III alone
+    st[:, 60:63, 90:93] = 5.0                                 # one in every filter
+    pal = C.hue_palette(C.HUBBLE_HUES)
+    starless = _pf_folder(tmp_path / "starless", sl, pal, roles)
+    stars = _pf_folder(tmp_path / "stars", st, pal, roles)
+    eng = CombinedStarsEngine(stars, starless, device="cpu")
+    assert eng._fstats is not None
+    s = StarSettings(star_size=0.0, star_saturation=1.0)
+    y = eng.render(s, 1.0, part="stars").final.numpy()
+    col = np.asarray(pal)[:, 2] / np.asarray(pal)[:, 2].max()
+    assert np.allclose(y[:, 21, 21] / y[:, 21, 21].max(), col, atol=0.02)     # the O III's own hue
+    assert y[2, 21, 21] > y[0, 21, 21]
+    assert y[:, 61, 91].min() > 0.6          # in every filter: bright in all three (each through its own curve)

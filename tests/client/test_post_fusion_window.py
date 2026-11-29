@@ -184,7 +184,13 @@ def _editor(w, monkeypatch=None):
 
 
 def _block(w, pid, stage):
-    return copy.deepcopy(w.s.p.workflow(pid).params.get(stage) or {})
+    """The block's stored settings, those at their stage's default left out: the file writes every setting at its
+    default (client/graphdefaults.py), so a setting the stage gained since the project was saved is written at the
+    next change of the graph, with no effect on the block (its key, its result)."""
+    from astro_gpu.stages.combine import ALL
+    d = next(c for c in ALL if c.name == stage).Params().model_dump(mode="json")
+    return {k: copy.deepcopy(v) for k, v in (w.s.p.workflow(pid).params.get(stage) or {}).items()
+            if k not in d or v != d[k]}
 
 
 def _write(pv):
