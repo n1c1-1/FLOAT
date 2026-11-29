@@ -39,10 +39,9 @@ def test_the_fits_export_builds_its_wcs_without_the_astropy_warning(tmp_path):
     from astro_gpu.client.services.render import export_header
     from astro_gpu.render.layers import oriented_wcs
     f = _wcs_file(tmp_path / "wcs.fits")
-    with warnings.catch_warnings(record=True) as before:
-        warnings.simplefilter("always")
-        old = oriented_wcs(fits.getheader(f), 800, 1200, (10, 20), 1, True, 0.5)
-    assert any("more axes" in str(x.message) for x in before)               # what the export used to note
+    # the solution read from the whole header (since the one reader of headers, core/wcsread.wcs_of, the export no
+    # longer notes the empty axes either way): the same WCS as from the header without them
+    old = oriented_wcs(fits.getheader(f), 800, 1200, (10, 20), 1, True, 0.5)
     with warnings.catch_warnings(record=True) as after:
         warnings.simplefilter("always")
         new = oriented_wcs(export_header(f), 800, 1200, (10, 20), 1, True, 0.5)
