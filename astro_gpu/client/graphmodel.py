@@ -2838,9 +2838,10 @@ class GraphEditing:
             got = hbeta_of(type("P", (), {"values": vals, "bands": (c[2] if c else {}).get("bands") or {}})(), spec,
                            spec["output"]["matrix"]) if spec["output"].get("hbeta_line") else None
             for n in auto:
-                if got is not None and out[n]["value"] == "auto":
-                    out[n]["value"] = round(got["default"], 3)
-                    out[n]["default"] = out[n]["value"]
+                if got is not None:                 # the default is the worked-out value, whatever the setting now is
+                    if out[n]["value"] == "auto":
+                        out[n]["value"] = round(got["default"], 3)
+                    out[n]["default"] = round(got["default"], 3)
                 if got is not None:                 # which filter receives it, and the value worked out
                     out[n]["note"] = _("Goes to the {channel} channel (486 nm falls in its filter); the default worked "
                                        "out for these filters is {value}.").format(
