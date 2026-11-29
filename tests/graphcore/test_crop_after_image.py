@@ -4,6 +4,7 @@ import os
 import sys
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -56,6 +57,46 @@ def test_a_crop_goes_on_an_image_row_aligned_on_another_before_its_align_on():
     w = next(w for w in p.workflows if w.name == r1.name)
     assert [n["block"] for n in w.blocks] == ["crop", "align_on", "output"]
     engine_ok(doc)
+
+
+def test_an_image_file_in_its_own_units_has_its_brightest_value_for_full_scale(tmp_path):
+    """The tester's HaRGB of a mosaic in electrons per second (values to ~500): its full scale was 1, so the
+    combination's saturation cut (0.875 of it) left only the faintest stars to measure the continuum (124, then 70,
+    the same median), and its linear match fitted the sky alone. The Image block writes its full scale; the
+    combination reads it."""
+    import json
+
+    from astro_gpu.core.journal import Journal
+    from astro_gpu.core.stage import Context
+    from astro_gpu.core.store import Keys, Store
+    from astro_gpu.stages.image import ImageSource
+    from astropy.io import fits
+
+    class Pr:
+        root, logs, scratch = tmp_path, tmp_path / "logs", tmp_path / "scratch"
+
+        def stage_dir(self, s):
+            return tmp_path / s
+
+    Pr.logs.mkdir()
+    for name, top in (("e.fits", 500.0), ("u.fits", 0.8)):
+        f = tmp_path / name
+        fits.PrimaryHDU(np.linspace(0, top, 60 * 80, dtype=np.float32).reshape(60, 80)).writeto(f)
+        ctx = Context(Pr(), ImageSource(), Journal(Pr.logs), "cpu")
+        ImageSource().run(ctx, ImageSource.Params(path=str(f)))
+        meta = json.loads((tmp_path / "image" / "drz_meta.json").read_text())
+        assert meta["full_scale"] == pytest.approx(500.0 if top > 1.5 else 65535.0)
+    doc = Doc.from_template("several_images")
+    ok(doc, "set_image_file", block=doc.project.rows[0].blocks[0], path=str(tmp_path / "e.fits"))
+    p, _c = compiled(doc)
+    p.root = tmp_path / "proj"
+    k = Keys(p)
+    w = p.workflows[0]
+    d = Store(p.root).dir("image", k.key(w, "image"))
+    d.mkdir(parents=True)
+    (d / "drz_meta.json").write_text(json.dumps({"full_scale": 500.0}))
+    assert k.full_scale(w.id) == 500.0
+    assert Keys(p).full_scale(p.workflows[1].id) == 1.0                     # not computed: as before
 
 
 def _fits(path, crpix=(40.5, 30.5), shape=(60, 80)):

@@ -311,7 +311,8 @@ class ImageSource(Stage):
     # "rows-up-1"), no other key moves; since issue #174 a FITS without ROWORDER counts as stored bottom up (the FITS
     # standard, the reference program's stacks), so its key takes the mark too and it is read again
     # 2: the file's plate solution is written beside the image, in its pixels (FILE_WCS): Astrometry starts from it
-    version = "2"
+    # 3: its full scale is written with it ("full_scale": 65535 for values brought from 0-1, else its brightest value)
+    version = "3"
     key_label = "1"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
     def run(self, ctx: Context, p: ImageParams) -> None:
@@ -335,12 +336,17 @@ class ImageSource(Stage):
         if factor != 1.0:
             a = a * np.float32(factor)
         _c, H, W = a.shape
+        # the image's full scale, the unit of its values for the steps that read them as a share of it (a
+        # combination's linear match and saturation, stages/combine.py): 65535 for values brought from 0-1; for an
+        # image of other units (a space telescope's electrons per second), its brightest value, as a float image whose
+        # values exceed 1 is read by its maximum
+        full = 65535.0 if factor != 1.0 else max(float(a.max()) if a.size else 1.0, 1e-12)
         ctx.save("drz_full.npy", a.astype(np.float32))
         ctx.save("drz_weight.npy", np.ones((3, H, W), np.float32))
         from .unstretch import colour_line
         said = colour_line(p.path)                     # the colours the header says were calibrated (the Output keeps them)
         ctx.save_json("drz_meta.json", {"scale": 1.0, "source": "image", "file": Path(p.path).name,
-                                        "factor": factor, "height": H, "width": W} | (
+                                        "factor": factor, "full_scale": full, "height": H, "width": W} | (
                                            {"colour_calibrated": said} if said else {}) | (
                                            {"zone": list(p.zone)} if p.zone is not None else {}))
         if said:

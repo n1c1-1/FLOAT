@@ -718,7 +718,16 @@ class Keys:
     def full_scale(self, pid: int) -> float:
         """The sensor's full scale above its dark level (ADU, from the Calibration's result) of a workflow's image: the
         unit of its pixel values, which a combination's linear match needs to read Siril's bounds as fractions of it
-        (stages/combine.py). 1 for a workflow with no Calibration (an image file: its values are taken as 0 to 1)."""
+        (stages/combine.py). An image file's: what its Image block measured. 1 for a workflow with neither."""
+        if "image" in self.chain(pid) and self.project.root is not None:
+            # an image file: the full scale its Image block wrote (stages/image.py: 65535 for values brought from
+            # 0-1, else its brightest value); 1 for a result written before it
+            k = self._input_key(pid, "image")
+            try:
+                meta = json.loads((Store(self.project.root).dir("image", k) / "drz_meta.json").read_text(encoding="utf-8"))
+                return max(float(meta.get("full_scale", 1.0)), 1e-12)
+            except (OSError, ValueError, TypeError):
+                return 1.0
         st = next((s for s in self.chain(pid) if base(s) == "calibrate"), None)
         k = self._input_key(pid, st) if st else None
         if k and self.project.root is not None:
