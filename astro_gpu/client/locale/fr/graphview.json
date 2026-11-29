@@ -378,6 +378,7 @@
   "↳ Variant “{name}”": "↳ Variante « {name} »",
   "Image “{name}”": "Image « {name} »",
   "no file yet": "pas encore de fichier",
+  "Choose the workflow to align on first": "Choisissez d'abord le workflow sur lequel aligner",
   "A workflow from an image file: its file and its Align on are chosen in the graph and its panel": "Un workflow depuis un fichier image : son fichier et son Aligner sur se choisissent dans le graphe et son panneau",
   "From template": "Depuis modèle",
   "Start the project from one of the gallery's templates": "Commencer le projet par un modèle de la galerie",

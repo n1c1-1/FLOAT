@@ -268,6 +268,9 @@ def test_an_image_workflow_is_aligned_from_its_menu_and_its_method_is_chosen(wor
     W.settle()
     a1 = next(b for b, x in W.graph.blocks.items() if x.kind == "image" and W.b.row_of(b).name == "a1")
     r1 = W.b.row_of(a1)
+    # the methods are in the submenu before a target is chosen: greyed, with why (they appeared only after it)
+    items = dict((t, (on, tip)) for t, on, tip in W.g.menu_pick(a1, "", open_only=True)["items"])
+    assert items["Stars"] == items["Plate solutions"] == (False, "Choose the workflow to align on first")
     got = W.g.menu_pick(a1, "a2")                                       # Align on > a2
     W.settle()
     assert got["ok"] and W.b.row(r1.id).align and W.b.row(r1.id).align["ref"] == W.b.row_of(
@@ -277,6 +280,7 @@ def test_an_image_workflow_is_aligned_from_its_menu_and_its_method_is_chosen(wor
     got = W.g.menu_pick(a1, "Plate solutions")
     W.settle()
     assert got["ok"] and W.b.row(r1.id).align["method"] == "plate"
+    assert got["toast"].startswith("“a1” on the grid of “a2” · Plate solutions"), got["toast"]   # the method named
     st = W.one("stacking")                                              # a stack: plate greyed, its reason said
     got = W.g.menu_pick(st, "a1")
     W.settle()

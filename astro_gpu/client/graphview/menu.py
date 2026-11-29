@@ -106,13 +106,18 @@ def align_items(doc, ix, rid):
     out.append(_item(doc, _("Own grid"), "own_grid", {"row": rid}))
     if r.align:
         out.append(_item(doc, _("Switch on") if a.get("off") else _("Switch off"), "set_align_off", {"row": rid}))
-        out += method_items(doc, ix, rid)
+    out += method_items(doc, ix, rid)
     return out
+
+
+#: why a method of Align on waits: no workflow to align on chosen yet
+CHOOSE_TARGET_FIRST = "Choose the workflow to align on first"
 
 
 def method_items(doc, ix, rid):
     """How the row is aligned on its target (the engine's Align on methods: stars, plate solutions), the one in use
-    checked; plate solutions greyed for a stack, with the engine's reason (amendment A: Astrometry comes after it)."""
+    checked; plate solutions greyed for a stack, with the engine's reason (amendment A: Astrometry comes after it).
+    Shown before a target is chosen too (greyed, with why): the methods are seen where they are chosen."""
     from ... import texts
     from ...core import workflow as wfl
     from ..i18n import language
@@ -122,9 +127,11 @@ def method_items(doc, ix, rid):
     out = [None]
     for m in wfl.METHODS["align_on"]:
         text = texts.choice_label(m, language())
-        text = ("✓ " + text) if m == now else text
+        text = ("✓ " + text) if m == now and a.get("ref") else text
         args = {"row": rid, "ref": a.get("ref"), "block": a.get("from"), "method": m}
-        if m == "plate" and r.nights:
+        if not a.get("ref"):
+            out.append((text, "set_align", args, False, _(CHOOSE_TARGET_FIRST)))
+        elif m == "plate" and r.nights:
             from ...stages.align_on import NO_PLATE_STACK
             out.append((text, "set_align", args, False, texts.translate(NO_PLATE_STACK, language())))
         else:
