@@ -456,11 +456,12 @@ def describe(stage: str, spec: dict, stored: dict, names: dict, over: dict | Non
     w = values.get("weights") or {}
     defaults = {r: float(fields[n].default if n in fields and n != "values" else spec["parameters"][n]["default"])
                 for r, n in hp.items() if r in roles}
-    from ..stages.combine import PER_FILTER, colours_of
+    from ..stages.combine import PER_FILTER, colours_of, line_layers
     colours = colours_of(type("P", (), {"colours": values.get("colours", "auto")})(), spec)
     adjust = {r: dict(a) for r, a in (values.get("stretches") or {}).items() if r in roles}
     return {"stage": stage, "roles": list(roles), "names": {r: names.get(r, r) for r in roles},
             "colours": colours, "stretches": adjust if colours == PER_FILTER else {},
+            "lines": [r for r in line_layers(spec) if r in roles] if colours == PER_FILTER and not neutral else [],
             "hue_params": {r: hp[r] for r in roles if r in hp},
             "hues": {r: float(values[hp[r]]) for r in roles if r in hp}, "hue_defaults": defaults,
             "matrix": [[float(v) for v in row] for row in mat],

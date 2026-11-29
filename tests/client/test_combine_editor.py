@@ -835,3 +835,16 @@ def test_the_colours_words_are_in_french(qapp, monkeypatch):
         assert ("Étirement Hα", "1,00 → 1,50") in [(n, c) for _k, n, c in e.parts()]
     finally:
         i18n.set_language("en")
+
+
+def test_a_block_between_the_combination_and_the_output_greys_per_filter_and_says_why(qapp, monkeypatch):
+    """A Denoise between the combination and its Output changes its mix, not its filters: the Output stretches the mix
+    at once (said in its log); the editor greys Per filter and the filters' curves and says why, under the cards too."""
+    e, t, _ch = make(monkeypatch, qapp)
+    monkeypatch.setattr(t.s, "all_stages", lambda q: ["combine_sho", "denoise", "render_simple"])
+    assert e.center(t, Node(), t.s.path)
+    wait(e)
+    u = e._ui
+    assert not u["colours_per_filter"].isEnabled() and "Denoise" in u["colours_per_filter"].toolTip()
+    assert u["colours_note"].isVisibleTo(e.page) and "stretches the mix at once" in u["colours_note"].text()
+    assert not u["stretch_Ha"].isEnabled() and "Denoise" in u["stretch_Ha"].toolTip()

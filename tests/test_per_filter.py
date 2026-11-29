@@ -212,3 +212,33 @@ def test_the_stars_of_a_per_filter_combination_go_through_each_filter_s_curve(tm
     assert np.allclose(y[:, 21, 21] / y[:, 21, 21].max(), col, atol=0.02)     # the O III's own hue
     assert y[2, 21, 21] > y[0, 21, 21]
     assert y[:, 61, 91].min() > 0.6          # in every filter: bright in all three (each through its own curve)
+
+
+def test_a_line_added_to_broadband_filters_is_its_own_layer_in_screen():
+    """HaRGB per filter: the line (its continuum taken off) is a layer of its own, its black at its sky (its negative
+    values at 0), its colour its column (red and its H-beta share), over the broadband picture in Screen: a white disk
+    where the line is absent or negative stays white, the line's region turns its colour, the sky stays grey."""
+    rng = np.random.default_rng(2)
+    yy, xx = np.mgrid[0:H, 0:W]
+    disk = np.exp(-((xx - 40) ** 2 + (yy - 48) ** 2) / (2 * 6.0 ** 2))
+    wind = np.exp(-((xx - 95) ** 2 + (yy - 48) ** 2) / (2 * 5.0 ** 2))
+    bb = [(0.02 + a * disk + rng.normal(0, 1e-3, (H, W))).astype(np.float32) for a in (0.5, 0.4, 0.3)]
+    line = (2.0 * wind - 0.3 * disk + rng.normal(0, 1e-3, (H, W))).astype(np.float32)   # over-subtracted in the disk
+    planes = torch.from_numpy(np.stack(bb + [line]))
+    roles = ["R", "G", "B", "Ha"]
+    st = filter_stats(planes.numpy(), np.ones((H, W), bool))
+    mat = [[1, 0, 0, 1.0], [0, 1, 0, 0.28], [0, 0, 1, 0]]
+    y = per_filter(planes, st, mat, SimpleSettings(), roles=roles, lines=("Ha",)).numpy()
+    added = per_filter(planes, st, mat, SimpleSettings(), roles=roles).numpy()   # the line added in the matrix
+    sky = y[:, :10, :10].reshape(3, -1).mean(1)
+    # the sky: the broadband filters' grey, warmed by the line's noise above its sky (the black point at the sky: half
+    # of its noise shows, in the line's colour); its Black at 1 (three noise widths above the sky) hides it
+    assert sky[1] - sky[2] < 0.03 and 0.01 < sky[0] - sky[2] < 0.05
+    calm = per_filter(planes, st, mat, SimpleSettings(), {"Ha": {"black": 1.0, "stretch": 1.0}}, roles,
+                      lines=("Ha",)).numpy()[:, :10, :10].reshape(3, -1).mean(1)
+    assert np.abs(calm - calm.mean()).max() < 0.012
+    core = y[:, 48, 40]
+    assert core.min() > 0.8 and core.max() - core.min() < 0.05                 # the disk white, no red taken off
+    assert added[0, 48, 40] < added[2, 48, 40] - 0.05                           # (added: its negative line takes red)
+    w = y[:, 48, 95]
+    assert w[0] > 0.9 and w[2] < 0.5 and w[0] > w[1] > w[2]                     # the line: red, some green (H-beta)

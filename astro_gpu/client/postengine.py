@@ -1351,7 +1351,7 @@ def nest_core(node: dict) -> str:
     """``fusion_core`` of a mix node."""
     def one(n):
         f = n["fusion"]
-        return {"pid": n.get("pid"), "f": {k: f.get(k) for k in ("roles", "matrix", "weights", "balance", "colours",
+        return {"pid": n.get("pid"), "f": {k: f.get(k) for k in ("roles", "matrix", "weights", "balance", "colours", "lines",
                                                                  "stretches")},
                 "in": {r: one(c) for r, c in pf.mix_kids(n).items()}}
     return json.dumps(one(node), sort_keys=True)

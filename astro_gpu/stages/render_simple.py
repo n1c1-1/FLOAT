@@ -297,5 +297,6 @@ class RenderSimple(Stage):
             raise StageError("the combination's filters do not match its result: run the combination again")
         ctx.save("filters.npy", planes)
         prep["filters"] = {"roles": roles, "matrix": mix["matrix"], "adjust": mix.get("adjust") or {},
+                           "lines": mix.get("lines") or [],
                            "stats": filter_stats(planes, shown, FLOOR_BOX)}
         ctx.log(f"colours per filter: {', '.join(roles)} stretched each on its own, then mixed")

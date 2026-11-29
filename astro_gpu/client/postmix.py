@@ -26,7 +26,9 @@ nested combination) is not one factor: each leaf is its plane through its own cu
 each filter's statistics measured with the mix's), the roles' images are those, the matrix mixes them as above (``c0``
 0, the factor 1), and the end of the per-filter mix (render/simple.per_filter_end: each shown filter's sky level taken
 off through the matrix, the sky's grey, a pixel over 1 brought under it, the faint tones) comes before the end of the
-stretch: the same function as the block's render, in two halves around this module's own matrix.
+stretch: the same function as the block's render, in two halves around this module's own matrix. A line layer (a line
+added to broadband filters, render/simple.line_curve) is left out of the matrix: its image, after its eye, its filters
+and its mask, goes over the picture in Screen with its colour (render/simple.screen_lines).
 
 The images of the filters are kept as ever: the leaf planes, linear and apart from hues and intensities (``_leaf_lin``),
 the stretched ones with the factor (``_mix_parts``), the statistics of the outermost mix (``_fusion_stats``), a side's
@@ -93,18 +95,24 @@ class MixRendering:
         s = self.provider.fusion_settings(lay)
         adj = f.get("stretches") or {}
         roles = [r for _p, r, _k in self._leaves(lay, root)]
-        skies = np.asarray([filter_curve(st[i], s, adj.get(r))[3] for i, r in enumerate(roles)])
-        mat = np.asarray(f["matrix"], np.float64) * np.asarray([float(f["weights"].get(r, 1.0)) for r in roles])[None]
+        lines = set(f.get("lines") or ())
+        skies = np.asarray([0.0 if r in lines else filter_curve(st[i], s, adj.get(r))[3] for i, r in enumerate(roles)])
+        mat = np.asarray(f["matrix"], np.float64) * np.asarray([0.0 if r in lines else float(f["weights"].get(r, 1.0))
+                                                                for r in roles])[None]
         shown = np.asarray([(lay.get("shown") or {}).get(pf.child(root, r), True) for r in roles], np.float64)
         return mat @ (skies * shown), filter_sky(mat, skies)
 
-    def _pf_end(self, lay, root, y, canvas, draft: bool = False, level: int = 0):
-        """The end of a mix (3, h, w) after its matrix: made per filter, ``per_filter_end``; else clipped at 0."""
+    def _pf_end(self, lay, root, y, canvas, draft: bool = False, level: int = 0, screen=None):
+        """The end of a mix (3, h, w) after its matrix: made per filter, ``per_filter_end``, then its line layers
+        (``screen``: {role: its image}, from ``_eval``) in Screen; else clipped at 0."""
         if not self._per_filter(lay, root):
             return y.clamp(min=0)
-        from ..render.simple import per_filter_end
+        from ..render.simple import per_filter_end, screen_lines
         off, sky = self._pf_sky(lay, root, canvas, draft, level)
-        return per_filter_end(y, off, sky, self.provider.fusion_settings(lay))
+        y = per_filter_end(y, off, sky, self.provider.fusion_settings(lay))
+        f = pe.mix_at(lay, root)["fusion"]
+        mat = np.asarray(f["matrix"], np.float64)
+        return screen_lines(y, [(mat[:, f["roles"].index(r)], img) for r, img in (screen or {}).items()])
 
     def _mix_plain(self, lay: dict, own: list, root: str) -> bool:
         """A mix whose nodes are all shown, none with a filter or a mask: its picture is the one the engine makes."""
@@ -248,8 +256,9 @@ class MixRendering:
             from ..render.simple import stretch_filters
             st = self._fusion_stats(lay, root, canvas, draft, level)
             roles = [r for _p, r, _k in self._leaves(lay, root)]
-            out[:n], _skies = stretch_filters(L, st["filters"], self.provider.fusion_settings(lay),
-                                              pe.mix_at(lay, root)["fusion"].get("stretches"), roles)
+            f = pe.mix_at(lay, root)["fusion"]
+            out[:n], _skies = stretch_filters(L, st["filters"], self.provider.fusion_settings(lay), f.get("stretches"),
+                                              roles, f.get("lines") or ())
             F = torch.ones_like(vf)
         elif root == "starless":
             st = self._fusion_stats(lay, root, canvas, draft, level)
@@ -277,17 +286,20 @@ class MixRendering:
         from ..render.simple import _anchors
         return float(_anchors(self._fusion_stats(lay, root, canvas, draft, level)["lum"])[0])
 
-    def _eval(self, lay, node, path, leaf, one, c0, hook=None, rec=None):
+    def _eval(self, lay, node, path, leaf, one, c0, hook=None, rec=None, screen=None):
         """(y, pre) of the mix at ``path``: its picture (3, h, w), made of its roles' images, and each role's image before
         its own filters. ``leaf(path, role, kind)``: a plane of the mix's leaves, stretched (``one`` the factor times
         the covered pixels, ``c0`` the black point) or linear (``one`` 1, ``c0`` 0); ``hook``: what the node's eye, its
         filters and mask do to a role's image (``hide``, ``apply``), None: nothing; ``rec``: {path: the image of every
-        role before its filters}, to be filled."""
+        role before its filters}, to be filled; ``screen``: a mix made per filter's line layers are left out of the matrix
+        and their images put in it, {role: image}, for the end (``_pf_end``)."""
         import torch
         f = node["fusion"]
         roles = f["roles"]
         w = f.get("weights") or {}
-        mat = torch.from_numpy(np.asarray(f["matrix"], np.float32))
+        lines = set(f.get("lines") or ()) if screen is not None else set()
+        mat = torch.from_numpy(np.asarray(f["matrix"], np.float32) *
+                               np.asarray([r not in lines for r in roles], np.float32)[None])
         kids = pf.mix_kids(node)
         info = self._form(lay, node) if kids else None
         der = pf.derived(node, info) if kids else {}
@@ -325,6 +337,8 @@ class MixRendering:
             p = pre[r]
             if hook is not None:
                 p = hook.apply(pf.child(path, r), path, p, pre)
+            if r in lines:
+                screen[r] = p
             done.append(p)
         K = torch.stack(done)
         n, h, w2 = K.shape
@@ -367,8 +381,9 @@ class MixRendering:
         {path: the image of each node before its filters}): all nodes shown, none with a filter."""
         T, leaf, one, c0, vf = self._pass(lay, root, level, abox, canvas, cache, draft)
         rec: dict = {}
-        y, _pre = self._eval(lay, pe.mix_at(lay, root), root, leaf, one, c0, None, rec)
-        y = self._pf_end(lay, root, y, canvas, draft, level)
+        scr: dict = {}
+        y, _pre = self._eval(lay, pe.mix_at(lay, root), root, leaf, one, c0, None, rec, scr)
+        y = self._pf_end(lay, root, y, canvas, draft, level, scr)
         return y, vf, rec
 
     def _fusion_rgb(self, lay, level, abox, canvas, cache, draft: bool = False) -> np.ndarray:
@@ -522,8 +537,9 @@ class MixRendering:
                 if path == root and level > 0 or stars and path == root:
                     memo[path] = comp.layer_rgb(pe.sub_layer(lay, root), level, abox, canvas, cache, draft, check)
                 else:
-                    y, _pre = comp._eval(lay, pe.mix_at(lay, path), path, leaf, one, c0, None)
-                    y = comp._pf_end(lay, root, y, canvas, draft, level) if path == root else y.clamp(min=0)
+                    scr: dict = {}
+                    y, _pre = comp._eval(lay, pe.mix_at(lay, path), path, leaf, one, c0, None, None, scr)
+                    y = comp._pf_end(lay, root, y, canvas, draft, level, scr) if path == root else y.clamp(min=0)
                     memo[path] = comp._mix_end(lay, "stars" if stars else "starless", y, vf.numpy())
             return memo[path]
 
@@ -588,13 +604,14 @@ class MixRendering:
             return pe._LazySources(makers), sigs
 
         hook = Hook()
-        y, _pre = self._eval(lay, node, root, leaf, one, c0, hook, rec)
+        scr: dict = {}
+        y, _pre = self._eval(lay, node, root, leaf, one, c0, hook, rec, scr)
         if stars:                                          # the engine's picture, and what was changed in it
             E = torch.from_numpy(np.ascontiguousarray(
                 self.layer_rgb(pe.sub_layer(lay, "stars"), level, abox, canvas, cache, draft, check))).permute(2, 0, 1)
             y0, _p = self._eval(lay, node, root, leaf, one, c0, None)
             y = E + y - y0
-        y = self._pf_end(lay, root, y, canvas, draft, level)
+        y = self._pf_end(lay, root, y, canvas, draft, level, scr)
         return y, vf.numpy()
 
     def _side_sources(self, lay, sub, side, x, got, level, abox, canvas, cache, draft: bool = False) -> dict:

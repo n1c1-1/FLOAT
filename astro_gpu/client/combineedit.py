@@ -130,8 +130,20 @@ COLOURS_TIP = {"mix": "One colour-preserving stretch of the mix (Lupton et al. 2
 #: why a recipe's colours cannot be made per filter (stages/combine.per_filter_problem)
 COLOURS_WHY = {"lightness": "This recipe takes its lightness from one filter and its colour from the others: there is "
                             "no mix of filters to stretch apart"}
+#: why the colours cannot be made per filter where the combination is in the graph (the Output then stretches its mix at
+#: once, as Measured: stages/render_simple.RenderSimple.per_filter, client/postmix.py)
+AFTER_WHY = ("Blocks between this combination and the Output ({blocks}) change its mix, not its filters: the Output "
+             "stretches the mix at once, as Measured")
+NESTED_WHY = "This combination reads another combination: its mix is stretched at once, as Measured"
+#: the stages between a combination and its Output that change its image (stages/gradient.image_in, the Stars block)
+CHANGES_MIX = {"gradient": "Gradient", "denoise": "Denoise", "deconv": "Deconvolution", "star_removal": "Stars/background"}
 #: why a filter's own curve is greyed
 CURVE_WHY = "Only with Colours Per filter: in Measured one stretch acts on the whole mix"
+#: a line layer's Black and Stretch (render/simple.line_curve)
+LINE_TIPS = {"black": "The line's black point raised, from its sky (0) to three noise widths above it (1): its faint "
+                      "noise hidden, the picture under it as it is.",
+             "stretch": "How strongly the line is stretched: its own curve's level as a multiple of the Sky setting "
+                        "(1: its automatic curve). The line goes over the other filters' picture in Screen."}
 #: a filter's own curve (render/simple.filter_curve): Black 0 to 1; Stretch even by ratio from STRETCH_LOW to
 #: STRETCH_HIGH, 1 at the middle of its rail
 BLACK_POSITIONS = 100
@@ -354,7 +366,7 @@ def filters_render(chans: dict[str, np.ndarray], valid: np.ndarray, mix: dict, k
     st = filter_stats(planes, v, FLOOR_BOX / max(1, int(k)))
     s = SimpleSettings()
     y = per_filter(torch.from_numpy(planes), st, mix["matrix"], s, mix.get("adjust"), roles,
-                   None if on is None else [r in on for r in roles])
+                   None if on is None else [r in on for r in roles], mix.get("lines") or ())
     return (SimpleRenderEngine.finish(y, s).numpy() * v[None]).astype(np.float32)
 
 
@@ -604,6 +616,24 @@ class CombineEditor(DraftEditor):
         from ..stages.combine import per_filter_problem
         return per_filter_problem(self._spec() or {})
 
+    def graph_problem(self) -> str:
+        """Why the colours made per filter do not reach the Output where this combination stands in the graph, in plain
+        words ("" when they do): blocks between it and the Output that change its mix, or a combination it reads."""
+        from ..core.workflow import base, combine_stage
+        try:
+            after = [CHANGES_MIX[base(x)] for x in self.s.all_stages(self.p) if base(x) in CHANGES_MIX]
+        except Exception:  # noqa: BLE001 - the chain not known now: nothing said
+            after = []
+        if after:
+            return _(AFTER_WHY).format(blocks=", ".join(_(b) for b in dict.fromkeys(after)))
+        for i in self._wired():
+            try:
+                if combine_stage(self.s.p.workflow(i["pid"])):
+                    return _(NESTED_WHY)
+            except Exception:  # noqa: BLE001 - an input the model cannot name now: not a combination said
+                continue
+        return ""
+
     def set_colours(self, key: str) -> bool:
         """Colours: Measured ("mix") or Per filter; the recipe's own rule kept as "auto" when it gives the same."""
         from ..stages.combine import AUTO, colours_of
@@ -805,6 +835,10 @@ class CombineEditor(DraftEditor):
             c.clicked.connect(lambda k=key: self.set_colours(k))
             cv.addWidget(c)
             u["colours_" + key] = c
+        note = label("", "small", wrap=True)
+        note.setStyleSheet("color: #8b95a5;")
+        cv.addWidget(note)
+        u["colours_note"] = note
         if hue_params(self._spec()):
             cv.addWidget(label(_("Palette"), "h2"))
             pal = QComboBox()
@@ -933,6 +967,9 @@ class CombineEditor(DraftEditor):
             sl = QSlider(Qt.Horizontal)
             sl.setObjectName(key)
             sl.setRange(0, n)
+            from ..stages.combine import line_layers
+            if role in line_layers(spec or {}):           # a line layer: its own curve from its sky, in Screen
+                tip = LINE_TIPS[key]
             sl.setProperty("tip", _(tip) + "\n" + _("Shift while dragging: ten times finer · arrow keys: one step"))
             if key == "black":
                 self._wire_slider(sl, lambda i, r=role, **k: self.set_curve(r, black=i / BLACK_POSITIONS, **k))
@@ -1026,15 +1063,19 @@ class CombineEditor(DraftEditor):
                                                                   Qt.SmoothTransformation)
                     u[f"thumb_{role}"].setPixmap(pm)
                 u[f"thumb_{role}"].setStyleSheet("border: 2px solid #5ea1ff;" if self.solo == role else "")
-        per = self.colours_now() == "per_filter"
         why = self.colours_problem()
+        where = self.graph_problem() if not why else ""
+        per = self.colours_now() == "per_filter" and not where
         for key in COLOURS:
             c = u.get("colours_" + key)
             if c is not None:
                 _lit(c, self.colours_now() == key)
-                off = key == "per_filter" and bool(why)
+                off = key == "per_filter" and bool(why or where)
                 c.setEnabled(not off)
-                c.setToolTip(_(COLOURS_WHY.get(why, why)) if off else _(COLOURS_TIP[key]))
+                c.setToolTip((_(COLOURS_WHY.get(why, why)) if why else where) if off else _(COLOURS_TIP[key]))
+        if "colours_note" in u:                          # the reason in plain words, under the cards too
+            u["colours_note"].setText(where)
+            u["colours_note"].setVisible(bool(where))
         for role in self.roles():
             b, k = self.curve(role)
             for key, v, pos in (("black", b, int(round(b * BLACK_POSITIONS))),
@@ -1046,7 +1087,7 @@ class CombineEditor(DraftEditor):
                 u[f"{key}v_{role}"].setText(number(v, 2))
                 for w in (sl, u[f"{key}v_{role}"], u[f"{key}l_{role}"]):
                     w.setEnabled(per)
-                    w.setToolTip(sl.property("tip") if per else _(CURVE_WHY))
+                    w.setToolTip(sl.property("tip") if per else (where or _(CURVE_WHY)))
         bal = self.value("balance")
         for key in BALANCES:
             if "balance_" + key in u:

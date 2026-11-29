@@ -47,3 +47,13 @@ def test_a_recipe_combination_line_in_the_console_does_not_recurse():
     me.block_title = lambda j: RunController.block_title(me, j)
     me.stage_title = lambda s: RunController.stage_title(me, s)
     assert RunController.stage_title(me, "combine_recipe") == "combine_recipe"
+
+
+def test_a_combination_s_mix_line_is_in_french():
+    """The combination's last line (its title, its filters, each one's scale) reaches the French window translated."""
+    i18n.set_language("fr")
+    try:
+        out = engine_text("HaRGB from R, G, B, Ha; channel scales R 1, G 0.8177, B 0.7846, Ha 0.02931")
+        assert out.startswith("HaRVB à partir de R, G, B, Ha ; échelles des canaux R 1, G 0,8177") and "from" not in out
+    finally:
+        i18n.set_language("en")

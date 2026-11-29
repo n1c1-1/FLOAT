@@ -111,5 +111,9 @@
   "{filter} stretch": "Étirement {filter}",
   "S-H-O": "S-H-O",
   "Goes to the {channel} channel (486 nm falls in its filter); the default worked out for these filters is {value}.": "Va au canal {channel} (486 nm tombe dans son filtre) ; la valeur par défaut calculée pour ces filtres est {value}.",
-  "No filter holds 486 nm: the default is 0.": "Aucun filtre ne contient 486 nm : la valeur par défaut est 0."
+  "No filter holds 486 nm: the default is 0.": "Aucun filtre ne contient 486 nm : la valeur par défaut est 0.",
+  "Blocks between this combination and the Output ({blocks}) change its mix, not its filters: the Output stretches the mix at once, as Measured": "Des blocs entre cette combinaison et la sortie ({blocks}) changent son mélange, pas ses filtres : la sortie étire le mélange d'un seul coup, comme en Mesurées",
+  "This combination reads another combination: its mix is stretched at once, as Measured": "Cette combinaison lit une autre combinaison : son mélange est étiré d'un seul coup, comme en Mesurées",
+  "The line's black point raised, from its sky (0) to three noise widths above it (1): its faint noise hidden, the picture under it as it is.": "Le point noir de la raie relevé, de son ciel (0) à trois largeurs de bruit au-dessus (1) : son bruit faible caché, l'image dessous inchangée.",
+  "How strongly the line is stretched: its own curve's level as a multiple of the Sky setting (1: its automatic curve). The line goes over the other filters' picture in Screen.": "La force de l'étirement de la raie : le niveau de sa courbe en multiple du réglage Ciel (1 : sa courbe automatique). La raie passe sur l'image des autres filtres en mode Écran."
 }

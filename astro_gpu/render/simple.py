@@ -30,9 +30,15 @@ one on its own statistics (``filter_curve``): black at its median - 2.8 MAD, whi
 median sky at the Sky setting. The mix adds the filters' signal above their skies (each sky's mean level once
 through its curve: the noise of a sky through a curve concave there lowers its mean below its median's level, more for
 a noisy filter) through the matrix, and the sky shown is one grey (``filter_sky``): the filters' sky levels averaged
-by their share of the luminance, so that a matrix whose rows do not sum to 1 (a line added to a broadband filter), or
-filters of unequal noise, leave the sky neutral. A pixel over 1 is
-brought under it with its colour kept, then the faint tones, the contrast and the saturation, as for any image.
+by their share of the luminance, so that filters of unequal noise leave the sky neutral. A pixel over 1 is brought
+under it with its colour kept, then the faint tones, the contrast and the saturation, as for any image.
+
+A line added to broadband filters (the H-alpha of an HaRGB, its continuum taken off) is a layer of its own, as in
+Rector et al.'s layering: its own curve with its black point at its sky (a line image's sky is about 0: it goes to
+black, its negative values to 0; ``line_curve``), its own colour (its column of the matrix: red and the H-beta share in
+the channel that receives it), put over the broadband picture in Screen, 1 - (1 - a)(1 - b) per channel
+(``screen_lines``): a bright line does not push the picture's colour toward the other channels by clipping, and the
+continuum's disk keeps its colour where the line is absent.
 
 Every statistic comes from prep_simple.json, measured once on the whole image at full resolution: a reduced preview,
 the full image and a region of it share one curve, so a region is the crop of the full rendering.
@@ -380,21 +386,43 @@ def filter_curve(st: dict, s, adjust: dict | None = None) -> tuple[float, float,
     return b, hi, m, sky
 
 
+#: a line's Black (``line_curve``): its black point raised from its sky (0) to this many noise widths (MAD) above it (1)
+LINE_BLACK_MADS = 3.0
+
+
+def line_curve(st: dict, s, adjust: dict | None = None) -> tuple[float, float, float]:
+    """(black point, white point, midtone) of a line layer's own curve (module docstring): the black point at the
+    line's sky (its median), raised by its own Black up to LINE_BLACK_MADS noise widths above it; the white point and
+    the midtone of its automatic curve (``filter_curve``: its 99.995th percentile, its Stretch). The Sky setting's black
+    point is the broadband picture's: a line's sky is black already."""
+    a = adjust or {}
+    _c0, hi, xm = _anchors(st)
+    t = min(max(float(s.sky) * float(a.get("stretch", FILTER_STRETCH)), 0.01), FILTER_SKY_MAX)
+    m = mtf_midtone(xm, t)
+    b = float(st["median"]) + min(max(float(a.get("black", FILTER_BLACK)), 0.0), 1.0) * LINE_BLACK_MADS * float(st["mad"])
+    return b, max(hi, b + 1e-6), m
+
+
 #: the Gaussian's abscissae and weights the mean of a curve over a sky's noise is taken on (``filter_curve``)
 _NOISE_Z = np.linspace(-6.0, 6.0, 481)
 _NOISE_W = np.exp(-0.5 * _NOISE_Z ** 2) / np.exp(-0.5 * _NOISE_Z ** 2).sum()
 
 
 def stretch_filters(planes: torch.Tensor, fstats: list[dict], s, adjust: dict | None = None,
-                    roles=None) -> tuple[torch.Tensor, list[float]]:
-    """((n, h, w) each filter through its own curve (``filter_curve``); its sky's mean level): the first half of
-    ``per_filter``, which Post's mix of a combination's filters takes as its planes (client/postmix.py). ``adjust``:
-    {role: the filter's own adjustments}, ``roles`` naming the planes."""
+                    roles=None, lines=()) -> tuple[torch.Tensor, list[float]]:
+    """((n, h, w) each filter through its own curve (``filter_curve``; a line layer, a role in ``lines``, through
+    ``line_curve``); its sky's mean level (a line's: 0)): the first half of ``per_filter``, which Post's mix of a
+    combination's filters takes as its planes (client/postmix.py). ``adjust``: {role: the filter's own adjustments},
+    ``roles`` naming the planes."""
     out = torch.empty_like(planes)
     skies = []
     for k in range(planes.shape[0]):
         a = (adjust or {}).get(roles[k]) if roles is not None else None
-        b, hi, m, sky = filter_curve(fstats[k], s, a)
+        if roles is not None and roles[k] in lines:
+            b, hi, m = line_curve(fstats[k], s, a)
+            sky = 0.0
+        else:
+            b, hi, m, sky = filter_curve(fstats[k], s, a)
         torch.sub(planes[k], b, out=out[k])
         out[k].div_(hi - b).clamp_(0, 1)
         out[k] = mtf(out[k], m)
@@ -428,21 +456,33 @@ def per_filter_end(y: torch.Tensor, offset, sky: float, s) -> torch.Tensor:
     return y
 
 
+def screen_lines(y: torch.Tensor, lines) -> torch.Tensor:
+    """The broadband picture ``y`` (3, h, w) with each line layer over it in Screen, 1 - (1 - a)(1 - b) per channel:
+    ``lines`` [(its colour (3,): its column of the matrix, its intensity in; its stretched image (h, w))]."""
+    for col, img in lines:
+        a = (torch.as_tensor(np.asarray(col, np.float32), device=y.device)[:, None, None] * img[None]).clamp(0, 1)
+        y = 1 - (1 - y) * (1 - a)
+    return y
+
+
 def per_filter(planes: torch.Tensor, fstats: list[dict], mat, s, adjust: dict | None = None,
-               roles=None, on=None) -> torch.Tensor:
+               roles=None, on=None, lines=()) -> torch.Tensor:
     """(3, h, w): a combination's picture with its colours made per filter (module docstring), before ``finish``:
     each filter (``planes`` (n, h, w), balanced, linear) through its own curve (``stretch_filters``), the stretched
     filters mixed by ``mat`` (rows R, G, B, a column per filter, the intensities in), the sky one grey
     (``per_filter_end``). ``on``: which filters are in the mix (all by default; a filter out of it adds neither its
-    signal nor its sky, the sky's grey stays all the filters'). The block's render and the editor's preview call it;
-    Post's mix calls its two halves around its own matrix (client/postmix.py)."""
-    S, skies = stretch_filters(planes, fstats, s, adjust, roles)
+    signal nor its sky, the sky's grey stays all the filters'); ``lines``: the roles that are line layers, put over the
+    others in Screen (``screen_lines``). The block's render and the editor's preview call it; Post's mix calls its
+    parts around its own matrix (client/postmix.py)."""
+    S, skies = stretch_filters(planes, fstats, s, adjust, roles, lines)
     mat = np.asarray(mat, np.float64)
-    use = mat if on is None else mat * np.asarray(on, np.float64)[None]
+    line = np.asarray([roles is not None and r in lines for r in (roles or [None] * len(skies))], bool)
+    wide = mat * (~line)[None]                          # the broadband filters' mix
+    use = wide if on is None else wide * np.asarray(on, np.float64)[None]
     M = torch.as_tensor(use.astype(np.float32), device=planes.device)
     n, h, w = S.shape
-    y = (M @ S.reshape(n, -1)).reshape(3, h, w)
-    return per_filter_end(y, use @ np.asarray(skies), filter_sky(mat, skies), s)
+    y = per_filter_end((M @ S.reshape(n, -1)).reshape(3, h, w), use @ np.asarray(skies), filter_sky(wide, skies), s)
+    return screen_lines(y, [(mat[:, k], S[k]) for k in np.nonzero(line)[0] if on is None or on[k]])
 
 
 def _smoothstep(x: torch.Tensor, a: float, b: float) -> torch.Tensor:
@@ -692,7 +732,7 @@ class SimpleRenderEngine:
         if "filters" in self._host:                # a combination's colours per filter: from its filters
             fp = self.prep["filters"]
             y = per_filter(self._layer("filters", f, box), fp["stats"], fp["matrix"], s, fp.get("adjust"),
-                           fp["roles"])
+                           fp["roles"], lines=fp.get("lines") or ())
             return self._finish(self.finish(y, s), f, reg, box, region,
                                 {"stretch": "per filter", "linked": False, "noise_mix": 1.0})
         x = self._layer("lin", f, box)

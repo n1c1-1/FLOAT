@@ -1,10 +1,8 @@
 {
  "the image file carries a plate solution: centre RA {} Dec {}, {}\"/px; taken, checked on the Gaia stars": "le fichier image porte une solution astrométrique : centre AD {} Dec {}, {}\"/px ; reprise, vérifiée sur les étoiles Gaia",
  "sky removed (level, noise): {}": "ciel retiré (niveau, bruit) : {}",
-
  "H-beta: {0} of {1} to {2} (the dust-free default: {3})": "H-bêta : {0} de {1} vers {2} (valeur sans poussière : {3})",
  "H-beta: {0} of {1} to {2} (the user's; the dust-free default {3}: {4})": "H-bêta : {0} de {1} vers {2} (valeur choisie ; valeur sans poussière {3} : {4})",
-
  "486 nm in neither {} ({} nm) nor {} ({} nm): no H-beta": "486 nm dans ni {} ({} nm) ni {} ({} nm) : pas de H-bêta",
  "486 nm in {}: {} x {} / {} nm (the widths of {} and {}) x ({} / {} nm, their pivots)^2 / {}, channels in F_nu": "486 nm dans {} : {} x {} / {} nm (les largeurs de {} et {}) x ({} / {} nm, leurs pivots)^2 / {}, canaux en F_nu",
  "486 nm in {}: the channels are in camera counts, units unknown, so the widths could not be used: {} / {}": "486 nm dans {} : les canaux sont en comptes de caméra, unités inconnues, les largeurs n'ont pas pu servir : {} / {}",
@@ -123,5 +121,6 @@
  "flux calibration in the header: PHOTFLAM {}, pivot wavelength {} A": "calibration en flux dans l'en-tête : PHOTFLAM {}, longueur d'onde pivot {} A",
  "{} put in the units of {} by the header flux calibration (AB / F_nu): x {}": "{} mis dans les unités de {} par la calibration en flux des en-têtes (AB / F_nu) : x {}",
  "colours per filter: the blocks between the combination and the Output ({}) change its mix, not its filters; the mix is stretched as one image": "couleurs par filtre : les blocs entre la combinaison et la sortie ({}) changent son mélange, pas ses filtres ; le mélange est étiré comme une seule image",
- "colours per filter: {} stretched each on its own, then mixed": "couleurs par filtre : {} étirés chacun pour soi, puis mélangés"
+ "colours per filter: {} stretched each on its own, then mixed": "couleurs par filtre : {} étirés chacun pour soi, puis mélangés",
+ "{} from {}; channel scales {}": "{} à partir de {} ; échelles des canaux {}"
 }

@@ -614,6 +614,12 @@ def has_line_filter(spec: dict) -> bool:
         any(s.get("op") == "continuum_subtract" for s in spec.get("steps") or [])
 
 
+def line_layers(spec: dict) -> list[str]:
+    """The roles of a recipe that are lines added to broadband filters (its continuum subtractions' lines): with the
+    colours per filter, each a layer of its own put over the broadband picture in Screen (render/simple.per_filter)."""
+    return [s["line"] for s in spec.get("steps") or [] if s.get("op") == "continuum_subtract"]
+
+
 def per_filter_problem(spec: dict) -> str:
     """Why a recipe's colours cannot be made per filter ("" when they can): one composed as lightness and colour has
     no mix of filters to stretch apart."""
@@ -1065,7 +1071,8 @@ class Combination(Stage):
         if wcs_ref is not None:
             wcs_ref.to_fits().writeto(ctx.out("wcs.fits"), overwrite=True)
         ctx.metric("channels", sorted(chans))
-        ctx.log(f"{title} from {', '.join(chans)}; channel scales " + ", ".join(f"{r} {t:.4g}" for r, t in tops.items()))
+        scales = ", ".join(f"{r} {t:.4g}" for r, t in tops.items())
+        ctx.log(f"{title} from {', '.join(chans)}; channel scales {scales}")
         v = np.moveaxis(rgb, 0, -1)
         lo, hi = np.percentile(v[valid_all], 1), np.percentile(v[valid_all], 99.7)
         ctx.preview("fusion", np.clip((v - lo) / max(hi - lo, 1e-6), 0, 1) ** 0.5)
@@ -1073,15 +1080,18 @@ class Combination(Stage):
     def mix_of(self, p, spec: dict, inputs: list[dict]) -> dict:
         """What a render whose colours are per filter mixes (render/simple.per_filter): {"roles", "matrix" (rows R, G,
         B, a column per filter, its weight in: the weights act after each filter's own stretch), "adjust" (each
-        filter's own curve: the setting ``stretches``), "inputs" (what it read, the render reads them again:
-        ``run_filters``)}; the stars alone made neutral mix as the plain mean."""
+        filter's own curve: the setting ``stretches``), "lines" (the line layers: ``line_layers``), "inputs" (what it
+        read, the render reads them again: ``run_filters``)}; the stars alone made neutral mix as the plain mean."""
         roles, mat = output_matrix(p, spec)
+        lines = [r for r in line_layers(spec) if r in roles]
         if self.stars_neutral(p, spec, inputs):
             mat = [[1.0 / len(roles)] * len(roles) for _ in range(3)]
+            lines = []
         w = [float(p.weights.get(r, 1.0)) for r in roles]
         ports = recipes.roles(spec)
         return {"roles": list(roles), "matrix": [[float(v) * w[k] for k, v in enumerate(row)] for row in mat],
                 "adjust": {r: dict(a) for r, a in (getattr(p, "stretches", None) or {}).items() if r in roles},
+                "lines": lines,
                 "inputs": [{"role": i["role"], "dir": str(i.get("dir", "")), "image": i.get("image", "output"),
                             "channel": i.get("channel", recipes.default_channel(spec, i["role"]))}
                            for i in inputs if i["role"] in ports]}

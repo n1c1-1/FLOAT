@@ -655,3 +655,23 @@ def test_a_per_filter_combination_has_no_base_stretch_to_choose_and_says_why():
     ok, why = layer_stretch_state(pe.normalize([per_filter_master()])[0])
     assert not ok and "per filter" in why and "own curve" in why
     assert layer_stretch_state(pe.normalize([master()])[0]) == (True, "")
+
+
+def test_a_per_filter_line_layer_is_screened_in_post_as_in_the_block_s_render():
+    """A line layer (render/simple.line_curve, screen_lines): Post leaves it out of its matrix and puts it over the
+    picture in Screen, the block's render's own function: the same picture; its eye off takes it out."""
+    from astro_gpu.render.simple import filter_stats, per_filter
+    p = planes()
+    s = Filters().fusion_settings(pe.normalize([master()])[0])
+    lin = np.stack([p[r] for r in ROLES])
+    mat = np.asarray(hue_palette(HUBBLE_HUES))
+    y = per_filter(torch.from_numpy(lin), filter_stats(lin, np.ones((H, W), bool), 32), mat, s, None, list(ROLES),
+                   lines=("OIII",))
+    want = np.moveaxis(SimpleRenderEngine.finish(y, s).numpy(), 0, -1)
+    g = per_filter_master(lines=["OIII"])
+    assert np.abs(compose([g]).rgb - want).max() < 2e-5
+    assert np.abs(want - per_filter_want(p)).max() > 0.02
+    g["shown"] = {**g.get("shown", {}), "f:OIII": False}
+    y = per_filter(torch.from_numpy(lin), filter_stats(lin, np.ones((H, W), bool), 32), mat, s, None, list(ROLES),
+                   on=[True, True, False], lines=("OIII",))
+    assert np.abs(compose([g]).rgb - np.moveaxis(SimpleRenderEngine.finish(y, s).numpy(), 0, -1)).max() < 2e-5
