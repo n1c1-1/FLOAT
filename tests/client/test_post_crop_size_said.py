@@ -49,15 +49,43 @@ def _agree(s):
     return size
 
 
+def _full(v):
+    """The whole area to the pixel (Post's image ends on its levels' multiples of 8): its size, and where Post's
+    image starts in it."""
+    fw, fh, (fx, fy) = v._canvas.full
+    return fw, fh, v._canvas.origin[0] - fx, v._canvas.origin[1] - fy
+
+
+def test_a_zone_is_exported_to_the_pixel():
+    """The testers' Hubble pass: a zone of 5933 x 4896 px was written 5928 px wide, Post's image being rounded down
+    to a multiple of 8 for its levels. The export writes the whole zone; Post's own image keeps its multiples."""
+    from types import SimpleNamespace
+
+    from astro_gpu.client.postengine import export_box, export_size
+    from astro_gpu.client.services.render import ALIGN, Grid, LayerSource
+    grid = Grid(5933, 4896, (0, 5933, 0, 4896), "image")
+    src = SimpleNamespace(grid=lambda pid: grid, align=ALIGN)
+    cv = LayerSource.canvas(src, [1])
+    assert (cv.W, cv.H) == (5928, 4896) and cv.full == (5933, 4896, (0, 0))       # Post's view: its levels' multiples
+    assert export_size(None, cv) == (5933, 4896) and export_box(None, cv) is None   # the export: the zone
+    assert export_size([0, 0, 5928, 4896], cv) == (5933, 4896)       # a box to the edges of Post's image: to the zone's
+    assert export_box([100, 0, 5928, 4000], cv) == (100, 0, 5933, 4000)
+    src.align = 1                                                     # the export's canvas (Composer.exact_canvas)
+    cv = LayerSource.canvas(src, [1])
+    assert (cv.W, cv.H, cv.origin) == (5933, 4896, (0, 0))
+
+
 def test_the_size_announced_is_the_exported_pictures_for_a_free_and_a_locked_crop(exporting):  # noqa: F811
     s = exporting
     v = s.view
     W, H = v.src.size()
-    assert _agree(s) == (W, H)                                       # no crop: the whole image
+    fw, fh, dx, dy = _full(v)
+    assert (fw, fh) != (W, H)                                        # (the test image's area is no multiple of 8)
+    assert _agree(s) == (fw, fh)                                     # no crop: the whole image, to the pixel
     _draw(v, (10.4, 20.6, 310.3, 187.5))                             # free, between pixels
     assert _agree(s) == (300, 167)
-    _draw(v, (0, 0, W, H - 37))                                      # to three edges
-    assert _agree(s) == (W, H - 37)
+    _draw(v, (0, 0, W, H - 37))                                      # to three edges: the whole area's
+    assert _agree(s) == (fw, H - 37 + dy)
     for i in range(1, v.crop_ratio_cb.count()):                      # each fixed proportion, as its list sets it
         v.crop_ratio_cb.setCurrentIndex(0)
         _draw(v, (33.0, 21.0, 401.0, 333.0))
@@ -75,11 +103,12 @@ def test_a_crop_kept_from_a_larger_image_says_the_size_it_will_be_exported_at(ex
     W, H = v.src.size()
     v._show_crop([40, 30, W + over[0], H + over[1]])
     assert s.settle()
-    assert _agree(s) == (W - 40, H - 30)
-    assert v.viewer.crop_box == (40, 30, W, H)                       # shown as it is exported
+    fw, fh, dx, dy = _full(v)
+    assert _agree(s) == (fw - 40 - dx, fh - 30 - dy)                 # to the edges of the whole area
+    assert v.viewer.crop_box == (40, 30, W, H)                       # shown inside Post's image
     assert v.crop == [40, 30, W + over[0], H + over[1]]              # the box kept is not rewritten by looking at it
     _hist = _exported(s)[1]
-    assert _hist["crop"] == [40, 30, W, H]
+    assert _hist["crop"] == [40 + dx, 30 + dy, fw, fh]               # in the whole area's pixels
 
 
 def test_a_box_with_nothing_inside_the_image_is_no_crop():

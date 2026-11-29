@@ -42,6 +42,7 @@ from ..postengine import (
     Superseded,
     Unreadable,
     crop_within,
+    export_box,
     side_layers,
     has_synth,
     is_group,
@@ -466,8 +467,12 @@ class LayerSource(Provider):
         return self.grid(pid).kind
 
     # ------------------------------------------------------------ geometry
+    #: the canvas starts and ends on multiples of this: ``ALIGN`` for Post's view (its levels), 1 for an export at
+    #: full resolution (``Composer.exact_canvas``: the picture is the whole zone, to the pixel)
+    align = ALIGN
+
     def canvas(self, pids: list[int]) -> Canvas:
-        """The area every layer covers, in the pixels of the first one's grid, on multiples of ``ALIGN``."""
+        """The area every layer covers, in the pixels of the first one's grid, on multiples of ``align``."""
         grids = [self.grid(p) for p in pids]
         ref = grids[0]
         x0, x1, y0, y1 = (float(c) for c in ref.crop)
@@ -477,11 +482,14 @@ class LayerSource(Provider):
             rx, ry = ref.W / g.W, ref.H / g.H                    # a pixel of g is this many pixels of the reference
             x0, x1 = max(x0, g.crop[0] * rx), min(x1, g.crop[1] * rx)
             y0, y1 = max(y0, g.crop[2] * ry), min(y1, g.crop[3] * ry)
-        ox, oy = -(-int(np.ceil(x0)) // ALIGN) * ALIGN, -(-int(np.ceil(y0)) // ALIGN) * ALIGN
-        ex, ey = int(np.floor(x1)) // ALIGN * ALIGN, int(np.floor(y1)) // ALIGN * ALIGN
+        fx, fy, fe, ff = int(np.ceil(x0)), int(np.ceil(y0)), int(np.floor(x1)), int(np.floor(y1))
+        a = self.align
+        ox, oy = -(-fx // a) * a, -(-fy // a) * a
+        ex, ey = fe // a * a, ff // a * a
         if ex - ox < ALIGN or ey - oy < ALIGN:
             raise ValueError("the layers of these workflows share no area")
-        self._cv, self._ref, self._pids = Canvas(ex - ox, ey - oy, (ox, oy)), ref, list(pids)
+        self._cv = Canvas(ex - ox, ey - oy, (ox, oy), full=(fe - fx, ff - fy, (fx, fy)))
+        self._ref, self._pids = ref, list(pids)
         return self._cv
 
     def _window(self, pid: int, level: int, box) -> tuple[int, tuple, tuple[int, int]]:
@@ -1161,7 +1169,23 @@ class ExportRefused(Exception):
 def run_export(renderer: Renderer, job: ExportJob, progress, stop=None,
                writer: Callable | None = None) -> list[Path]:
     """The final image at full resolution (the engine's whole-grid rendering of each layer, composed), written into
-    ``job.folder`` and nowhere else; with ``each_layer`` and ``masks`` the layers and masks in its subfolders."""
+    ``job.folder`` and nowhere else; with ``each_layer`` and ``masks`` the layers and masks in its subfolders. It is the
+    whole area the layers share, to the pixel: composed on the exact canvas (``Composer.exact_canvas``), not on Post's,
+    whose ends are rounded to its levels' multiples; Post's crop, drawn on Post's canvas, is taken onto it
+    (``export_box``: what the Crop panel says)."""
+    from dataclasses import replace
+    cp = renderer.composer
+    shown = cp.canvas_of(job.layers)
+    exact = getattr(cp, "exact_canvas", None)
+    if shown is None or exact is None or shown.full is None:
+        return _export(renderer, job, progress, stop, writer)
+    job = replace(job, crop=export_box(job.crop, shown))
+    with exact():
+        return _export(renderer, job, progress, stop, writer)
+
+
+def _export(renderer: Renderer, job: ExportJob, progress, stop=None, writer: Callable | None = None) -> list[Path]:
+    """``run_export`` on the composer's canvas as it is."""
     from ...render.layers import ExportOptions, export_rgb
     cp = renderer.composer
     layers = job.layers
