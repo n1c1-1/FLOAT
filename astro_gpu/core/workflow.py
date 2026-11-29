@@ -519,6 +519,8 @@ class Chains:
         if "~" in block:
             return [s for s in chain if self.block_of(s) == block]
         ss = RUN_TO.get(b) or self.blocks[b]
+        if b == "crop" and "image" in chain:              # a Crop after an Image: the Image reads its zone
+            ss = ("image",)
         return [s for s in chain if base(s) in ss and session_of(s) == sid and "~" not in s]
 
     def key_stages(self, block: str, chain: Sequence[str]) -> list[str]:

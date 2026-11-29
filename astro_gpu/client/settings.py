@@ -514,7 +514,8 @@ def needed_stages(s, p, step: str) -> set[str]:
                 out.add(st)
     out |= {x for x in _stages_of_step(s, p, step) if x not in ("inventory", "reference")}
     if step in ("selection", "crop"):
-        out.add("stack")                                  # its thresholds, its zone are the stack's settings
+        # its thresholds, its zone are the stack's settings; a Crop after an Image: the Image's (no stack to wait for)
+        out.add("stack" if step == "selection" or "stack" in s.all_stages(p) else "image")
     return out
 
 

@@ -970,6 +970,10 @@ class TuneView(QWidget):
         # the calibration frames can be looked at (and the wrong ones left out) before Calibration is computed: its
         # darks, flats and bias tabs show; its masters and calibrated lights say what is missing
         early = not_done and k == "calibration" and self.s.sources_loaded and state != "running"
+        if not_done and k == "crop":
+            # a Crop after an Image draws its zone on the Image's file, read as it is: nothing to compute first
+            from .cropedit import image_source
+            early = bool(image_source(s.p, p.pid))
         if not_done and not early:
             self.head.addStretch(1)
             self.pending(p, k, state)

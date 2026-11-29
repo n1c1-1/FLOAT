@@ -74,6 +74,18 @@ def test_the_block_says_when_little_sky_is_left(qapp):
     assert e.sky_share() == 1.0 and "Gradient" not in e.note.text() and cropedit.SKY_MIN > 0
 
 
+def test_a_crop_after_an_image_waits_for_no_stack_settings():
+    """The tester's Crop after an Image: the settings panel stayed on "Loading settings…", waiting for the settings of
+    a Stacking its workflow does not have."""
+    from types import SimpleNamespace
+
+    from astro_gpu.client.settings import needed_stages
+    p = SimpleNamespace(pid=1, opts={}, params={})
+    image = SimpleNamespace(all_stages=lambda p: ["image", "render_simple"])
+    stack = SimpleNamespace(all_stages=lambda p: ["inventory", "calibrate", "register", "stack", "render_simple"])
+    assert needed_stages(image, p, "crop") == {"image"} and needed_stages(stack, p, "crop") == {"stack"}
+
+
 def test_the_crop_page_is_built_when_its_frame_comes(qapp):
     """The night test pass: the Crop page stayed on "Reading the results…": the frame came, but only a tab of pictures
     was built again."""
