@@ -789,6 +789,24 @@ def test_colours_per_filter_by_default_for_narrow_band_and_measured_on_a_click(e
     assert float(np.abs(ed.result - measured).max()) > 0.02
 
 
+def test_the_draft_bar_appearing_moves_no_card(ed):
+    """The draft bar keeps its place while there is no draft: at the first change of a drag it appears without
+    pushing the cards down, so the slider dragged stays under the mouse."""
+    u = ed._ui
+    ed.tv.show()
+    QApplication.processEvents()
+
+    def ys():
+        return [u[k].mapTo(ed.page, u[k].rect().topLeft()).y() for k in ("colours_mix", "stretch_OIII", "hue_SII")]
+    assert not u["bar"].isVisible()
+    before = ys()
+    assert ed.set_curve("OIII", stretch=1.5)
+    wait(ed)
+    QApplication.processEvents()
+    assert u["bar"].isVisible() and ys() == before
+    ed.tv.hide()
+
+
 def test_each_filter_s_black_and_stretch_act_per_filter_and_are_greyed_in_measured(ed):
     u = ed._ui
     for r in SHO:

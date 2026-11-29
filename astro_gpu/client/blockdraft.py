@@ -172,6 +172,11 @@ class DraftBar(QFrame):
             row.addWidget(self.b_variant)
             v.addLayout(row)
             v.addWidget(self.b_apply)
+            # its place kept while there is no draft: appearing at the first change of a drag, it pushed the cards
+            # under it down, and the slider being dragged moved away under the mouse
+            sp = self.sizePolicy()
+            sp.setRetainSizeWhenHidden(True)
+            self.setSizePolicy(sp)
             return
         for b in (self.b_apply, self.b_variant, self.b_reset):
             row.addWidget(b)
