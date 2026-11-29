@@ -415,7 +415,9 @@ def test_new_project_is_never_proposed_in_the_frames_last_added(tmp_path, monkey
     darks = tmp_path / "data" / "darks"
     fits_file(darks / "D_001.fits")
     prefs.remember_folder(darks)
-    assert Path(home.projects_location()) != darks                          # no project yet: not the frames' folder
+    # no project yet: not the frames' folder but the one above it, beside the data (the testers' Hubble pass: images
+    # added from their folder, the Documents folder was proposed instead of the folder last used)
+    assert Path(home.projects_location()) == tmp_path / "data"
     (tmp_path / "projects").mkdir()
     prefs.add_recent((tmp_path / "projects" / "First").as_posix(), "First")
     seen = []
