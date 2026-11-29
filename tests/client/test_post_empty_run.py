@@ -22,6 +22,7 @@ def test_post_with_nothing_computed_makes_run_the_main_button_when_there_are_ima
         page.update_page()
         assert not page.b_run.isHidden() and page.b_run.objectName() == "primary"
         assert page.b_open_images.objectName() == ""
+        assert "(F5)" in page.b_run.toolTip()
         page.b_run.click()
         assert asked == [1]
         monkeypatch.setattr(m, "has_data", lambda *a: False)       # no images: Open images stays the action

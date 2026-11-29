@@ -5774,7 +5774,7 @@ class PostPage3(QWidget):
         # the useful action first: Run when the project has images and workflows with nothing computed (the window's
         # Run, same action); Open images stays primary for a project with no images
         self.b_run = set_icon(QPushButton(_("Run")), "run", 16, "on_accent")
-        self.b_run.setToolTip(_("Run every workflow, up to the review pauses"))
+        self.b_run.setToolTip(_("Run every workflow, up to the review pauses") + " (F5)")
         self.b_run.clicked.connect(self.runAll.emit)
         ev.addWidget(self.b_run, 0, Qt.AlignHCenter)
         o = set_icon(QPushButton(_("Open images…")), "block_image", 16, "on_accent")
