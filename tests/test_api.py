@@ -1069,10 +1069,10 @@ def test_clear_unused_reaches_the_outdated_results_of_the_open_project_only(toy)
             for d in sd.iterdir() if d != old and not d.name.endswith(".tmp")}
     assert used
     found = _closed_usage([], [], p.root, p)
-    assert found == [(str(p.root), 4000)]
-    assert _clear_closed([r for r, b in found if b], p) == (4000, 1)
+    assert found == [(str(p.root), 4000, False)]
+    assert _clear_closed([r for r, b, _s in found if b], p) == (4000, 1)
     assert not old.exists() and all(d.exists() for d in used)
-    assert _closed_usage([], [], p.root, p) == [(str(p.root), 0)]
+    assert _closed_usage([], [], p.root, p) == [(str(p.root), 0, False)]
 
 
 def test_clear_unused_from_home_with_no_project_open_reads_the_closed_projects(toy):
@@ -1085,8 +1085,52 @@ def test_clear_unused_from_home_with_no_project_open_reads_the_closed_projects(t
     old.mkdir(parents=True)
     (old / "big.bin").write_bytes(b"x" * 4000)
     found = _closed_usage([], [str(p.root)], None)
-    assert [r for r, _b in found] == [str(Path(p.root))] and found[0][1] >= 4000     # (the run's scratch too)
-    assert _clear_closed([r for r, b in found if b]) == (found[0][1], 1) and not old.exists()
+    assert [r for r, _b, _s in found] == [str(Path(p.root))] and found[0][1] >= 4000     # (the run's scratch too)
+    assert _clear_closed([r for r, b, _s in found if b]) == (found[0][1], 1) and not old.exists()
+
+
+def _link_dir(link: Path, target: Path) -> None:
+    """``link`` made a junction (Windows) or a symbolic link to ``target``."""
+    if os.name == "nt":
+        import subprocess
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
+def test_a_store_outside_the_project_s_folder_is_never_cleared(toy, tmp_path):
+    """Two projects reading the same store (a copy of the project file whose store is the original's): the copy judges
+    by its own workflows only, so it lists nothing and deletes nothing, the original's results included; a shared
+    scratch folder loses nothing either, and no known project clears nothing."""
+    from astro_gpu.client.app import _clear_closed, _closed_usage
+    p = toy
+    run_inproc(p, api.plan_all(p))
+    ghost = Store(p.root).dir("stack", "aaaaaaaaaaaaaaaa")                # no workflow of the original uses it
+    ghost.mkdir(parents=True)
+    (ghost / "big.bin").write_bytes(b"x" * 4000)
+    (Store(p.root).trash / "stack-bbbbbbbbbbbbbbbb-run1").mkdir(parents=True)
+    scratch = p.scratch / "dddddddddddddddd" / "calibrate"                  # a key the shared store holds
+    scratch.mkdir(parents=True)
+    (scratch / "lights.f16").write_bytes(b"s" * 100)
+    other = Store(p.root).dir("stack", "dddddddddddddddd")
+    other.mkdir(parents=True)
+    copy = api.create_project(tmp_path / "copy", "copy")
+    api.use_rules(copy, SPEC)
+    api.save(copy)
+    _link_dir(tmp_path / "copy" / "store", Store(p.root).path)
+    copy.scratch_dir = str(p.scratch)
+    api.save(copy)
+    u = api.cache_usage(copy)
+    assert u.shared and u.unused == []
+    assert api.clear_unused(copy, include_resumable=True) == 0
+    assert ghost.exists() and other.exists() and scratch.exists()
+    assert api.cache_usage(p).shared is False and api.cache_usage(p).unused       # its own store is cleared as before
+    # Home's counts say it, and clearing them frees nothing
+    found = _closed_usage([], [str(copy.root)], None)
+    assert found == [(str(copy.root), 0, True)]
+    assert _clear_closed([r for r, b, _s in found if b]) == (0, 0)
+    # no project known: nothing to read, nothing cleared
+    assert _closed_usage([], [], None) == [] and _clear_closed([]) == (0, 0)
 
 
 # ---------------------------------------------------------------------------------------------- runs

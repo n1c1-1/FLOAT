@@ -286,6 +286,9 @@ class CacheItem:
 class CacheUsage:
     used_bytes: int
     unused: list[CacheItem] = field(default_factory=list)
+    #: the store lies outside the project's own folder (a copy of the project file reading another's store, a store
+    #: kept elsewhere): another project may read its results, so none of them is ever listed as unused
+    shared: bool = False
 
     @property
     def unused_bytes(self) -> int:
@@ -1967,10 +1970,15 @@ def cache_usage(p: Project2) -> CacheUsage:
     ref = set(now)
     for kv in p2.read_state(p.root)["last_keys"].values():
         ref |= {(s, k) for s, k in kv.items()}
-    use = CacheUsage(0)
+    # a store reached through a link (a junction, a symbolic link) to another folder is that folder's: judged on the
+    # real place, where another project may read the same results
+    use = CacheUsage(0, shared=not _inside(Path(os.path.realpath(store.path)), Path(os.path.realpath(p.root))))
     if store.path.is_dir():
         for sd in sorted(store.path.iterdir()):
             if not sd.is_dir():
+                continue
+            if use.shared:               # another project may read it: judged by this project's workflows, never cleared
+                use.used_bytes += _tree_bytes(sd)
                 continue
             if sd.name == "_trash":
                 for t in sorted(sd.iterdir()):
@@ -2000,7 +2008,7 @@ def cache_usage(p: Project2) -> CacheUsage:
             size = _tree_bytes(d)
             if d.name in refkeys:
                 use.used_bytes += size
-            elif own or any(_in_store(store, st.name, d.name) for st in d.iterdir() if st.is_dir()):
+            elif own or (not use.shared and any(_in_store(store, st.name, d.name) for st in d.iterdir() if st.is_dir())):
                 use.unused.append(CacheItem("scratch", "", d.name, str(d), size))
     return use
 

@@ -103,6 +103,8 @@
  "Imported from \"{folder}\"": "Importé depuis « {folder} »",
  "Clear cache": "Vider cache",
  "The cache cannot be cleared: {why}": "Le cache ne peut pas être vidé : {why}",
+ "Results kept, the store is outside the project's folder or shared with another project: {names}": "Résultats conservés, le magasin est hors du dossier du projet ou partagé avec un autre projet : {names}",
+ "Results kept: the store is outside the project's folder or shared with another project.": "Résultats conservés : le magasin est hors du dossier du projet ou partagé avec un autre projet.",
  "The projects hold no unused results.": "Les projets ne contiennent aucun résultat inutilisé.",
  "{size} of results no workflow uses, in {n} project. Clear them?": "{size} de résultats qu'aucun workflow n'utilise, dans {n} projet. Les supprimer ?",
  "{size} of results no workflow uses, in {n} projects. Clear them?": "{size} de résultats qu'aucun workflow n'utilise, dans {n} projets. Les supprimer ?",

@@ -2343,15 +2343,20 @@ class Main(QMainWindow):
                            open_root, live)
 
     def _confirm_clear(self, found):
-        total = sum(b for _r, b in found)
+        total = sum(b for _r, b, _s in found)
+        kept = [Path(r).name for r, _b, shared in found if shared]
+        if kept:                       # said where it can be read again: the Log (Home's too), whatever else follows
+            self.log_event("Results kept, the store is outside the project's folder or shared with another project: "
+                           "{names}", names=", ".join(kept))
         if not total:
-            self.flash(_("The projects hold no unused results."))
+            self.flash(_("The projects hold no unused results.") if not kept else
+                       _("Results kept: the store is outside the project's folder or shared with another project."))
             return
         text = plural(len(found), "{size} of results no workflow uses, in {n} project. Clear them?",
                       "{size} of results no workflow uses, in {n} projects. Clear them?",
                       size=_gb_text(total))
         if QMessageBox.question(self, _("Clear unused"), text) == QMessageBox.Yes:
-            self.worker.submit("cache.clear", _clear_closed, [r for r, b in found if b], self._live_cache)
+            self.worker.submit("cache.clear", _clear_closed, [r for r, b, _s in found if b], self._live_cache)
 
     # ------------------------------------------------------------ settings, language, spec mode, log
     def open_settings(self, page: str | None = None):
@@ -2691,8 +2696,8 @@ def _write_thumb(path: Path, rgb) -> None:
     tmp.replace(path)
 
 
-def _closed_usage(rows: list[dict], recent: list[str], open_root, live=None) -> list[tuple[str, int]]:
-    """(project folder, unused bytes) of the projects Home knows (the recent ones, those of the sections: issue #31,
+def _closed_usage(rows: list[dict], recent: list[str], open_root, live=None) -> list[tuple[str, int, bool]]:
+    """(project folder, unused bytes, store kept: outside the project's folder) of the projects Home knows (the recent ones, those of the sections: issue #31,
     no workspace) and of the open one when ``live`` (its definition as the window holds it) is given: the same rule
     for both, a result no block of the graph uses now nor kept as its previous one (worker thread)."""
     from .home import known_projects
@@ -2707,12 +2712,12 @@ def _closed_usage(rows: list[dict], recent: list[str], open_root, live=None) -> 
             u = api.cache_usage(api.open_project(root))
         except Exception:  # noqa: BLE001 - a project that cannot be read is left alone
             continue
-        out.append((str(root), sum(i.bytes for i in u.unused if not i.resumable)))
+        out.append((str(root), sum(i.bytes for i in u.unused if not i.resumable), u.shared))
     if live is not None and open_root is not None:
         try:
             if api._r2().running(Path(open_root)) is None:       # a run is going: its results are left alone
                 u = api.cache_usage(live)
-                out.append((str(open_root), sum(i.bytes for i in u.unused if not i.resumable)))
+                out.append((str(open_root), sum(i.bytes for i in u.unused if not i.resumable), u.shared))
         except Exception:  # noqa: BLE001 - the open project cannot be read: left alone
             pass
     return out
