@@ -37,7 +37,7 @@ from ..names import shown
 from ..layout import pinch_factor, wheel_gesture
 from ..widgets import Spinner
 from . import style
-from .bridge import PROJECT
+from .bridge import ALIGN, PROJECT
 from .canvas_overlays import LINK_MS, Minimap, NameEdit, Toast  # noqa: F401 - LINK_MS is read from here
 from .document import touched_blocks
 from .items import (
@@ -584,7 +584,13 @@ class GraphCanvas(QGraphicsView):
             self.blocks[r] = it
             rects.append((QRectF(box.x, box.y, box.w, box.h), QColor(STATE_COL.get(it.d["state"], "#5d6470"))))
         for row_id, text, x, y in drawing.captions:
-            sc.addItem(CaptionItem(x, y, shown(text), badge=doc.row_badge(row_id)))
+            r = bridge.row(row_id)
+            aligned = r is not None and bool(r.align)     # its badge opens its Align on in the panel
+            tip = (_("Align on: a click shows its settings in the panel (method, reference, state)") if aligned else
+                   _("Reference: the other workflows are aligned on this one") if r is not None
+                   and bridge.graph.reference == row_id else "")
+            sc.addItem(CaptionItem(x, y, shown(text), badge=doc.row_badge(row_id), row=row_id if aligned else None,
+                                   tip=tip))
         self.minimap.rects = rects
         nw = drawing.extras.get("new_workflow")
         if nw is not None and bridge.graph.rows:        # a blank page has its own link, « From template »
@@ -1247,6 +1253,12 @@ class GraphCanvas(QGraphicsView):
             return super().mousePressEvent(e)
         it = self.item_at(vp)
         sp = self.mapToScene(vp)
+        cap = next((c for c in self.items(vp) if isinstance(c, CaptionItem) and c.row is not None
+                    and c.badge_rect().contains(sp)), None)
+        if cap is not None and not isinstance(it, BlockItem):     # a row's Align on badge: its settings in the panel
+            self.selected_wire = None
+            self.bridge.choose(ALIGN + cap.row)
+            return
         if isinstance(it, WireItem):                     # a wire lit above a block (hovered) never hides its port
             it = next((b for b in self.items(vp) if isinstance(b, BlockItem) and b.d["kind"] != "card"
                        and b.output_at(b.mapFromScene(sp)) is not None), it)
@@ -1389,6 +1401,9 @@ class GraphCanvas(QGraphicsView):
         if k in (Qt.Key_Delete, Qt.Key_Backspace):
             self.delete_selection()
             return
+        if k == Qt.Key_D and not mods & Qt.ControlModifier and isinstance(sel, str) and sel.startswith(ALIGN):
+            self.bridge.act("set_align_off", row=sel[len(ALIGN):])
+            return
         if k == Qt.Key_D and not mods & Qt.ControlModifier and sel in self.blocks and sel in self.bridge.graph.blocks:
             self.bridge.act("switch_off", block=sel)
             return
@@ -1430,7 +1445,9 @@ class GraphCanvas(QGraphicsView):
             self.selected_wire = None
             return
         sel = self.bridge.selected
-        if sel in self.blocks:
+        if isinstance(sel, str) and sel.startswith(ALIGN):    # a row's Align on: the row back on its own grid
+            self.bridge.act("own_grid", row=sel[len(ALIGN):])
+        elif sel in self.blocks:
             if self.blocks[sel].d["kind"] == "card":
                 self.bridge.act("delete_row", row=sel)
             else:

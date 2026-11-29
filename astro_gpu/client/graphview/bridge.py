@@ -21,6 +21,13 @@ log = logging.getLogger(__name__)
 
 #: the selection id of the Project block
 PROJECT = "project"
+#: the selection id of a row's Align on (its badge clicked: its settings in the panel): "align:<row id>"
+ALIGN = "align:"
+
+
+def align_row(ident):
+    """The row whose Align on a selection id names, or None."""
+    return ident[len(ALIGN):] if isinstance(ident, str) and ident.startswith(ALIGN) else None
 
 
 class Bridge(QObject):
@@ -131,7 +138,8 @@ class Bridge(QObject):
         if fc is not None and fc[0] != "common" and fc[0] not in self.doc.graph.blocks:
             self.file_cell = None             # the session of the selected file cell is gone (undo, delete)
         sel = self.doc.view.get("selected")   # what was selected may be gone (undo, delete): nothing is selected
-        if sel and sel != PROJECT and sel not in self.doc.graph.blocks and self.row(sel) is None:
+        if sel and sel != PROJECT and sel not in self.doc.graph.blocks and self.row(sel) is None and \
+                self.row(align_row(sel)) is None:
             self.doc.view["selected"] = None
 
     def act(self, name, /, quiet=False, undo=False, **kw):

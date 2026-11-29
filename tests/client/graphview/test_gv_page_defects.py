@@ -281,6 +281,25 @@ def test_an_image_workflow_is_aligned_from_its_menu_and_its_method_is_chosen(wor
     W.settle()
     assert got["ok"] and W.b.row(r1.id).align["method"] == "plate"
     assert got["toast"].startswith("“a1” on the grid of “a2” · Plate solutions"), got["toast"]   # the method named
+    # its badge beside the workflow's name opens its Align on in the panel (no block of the graph showed it)
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QLabel
+
+    from astro_gpu.client.graphview.items import CaptionItem
+    cv = W.page.canvas
+    cap = next(c for c in cv.scene().items() if isinstance(c, CaptionItem) and c.row == r1.id)
+    assert "a click shows its settings" in cap.toolTip()
+    cv.centerOn(cap.badge_rect().center())
+    QTest.mouseClick(cv.viewport(), Qt.LeftButton, pos=cv.mapFromScene(cap.badge_rect().center()))
+    W.settle()
+    assert W.b.selected == "align:" + r1.id
+    node = W.page.current_node()
+    assert node is not None and node.key == "align_on" and [q.name for q in node.paths] == ["a1"]
+    W.page.refresh_panel()
+    texts = [w.text() for w in W.page.panel.findChildren(QLabel)]
+    # its state, its reference and its method
+    assert {"Align on", "Not computed yet", "<b>Aligned on</b>", "a2", "Align method"} <= set(texts), texts
     st = W.one("stacking")                                              # a stack: plate greyed, its reason said
     got = W.g.menu_pick(st, "a1")
     W.settle()

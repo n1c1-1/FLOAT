@@ -772,6 +772,18 @@ class BlockMap:
     def node(self, block: str):
         return self._mark(self._nodes.get(block))
 
+    def align_node(self, row_id: str):
+        """The Align on of a row (a setting of the row, no block of the graph: its badge on the graph opens it): over
+        the workflows of the block it follows (the row's Stacking or Image); None for a row that has none."""
+        g = self.graph
+        row = next((r for r in getattr(g, "rows", None) or [] if r.id == row_id), None)
+        if row is None or not row.align:
+            return None
+        head = next((b for b in row.blocks if b in g.blocks and g.blocks[b].kind in ("stacking", "image")), None)
+        pairs = (getattr(self.compiled, "map", None) or {}).get(head, []) if head is not None else []
+        n = Node("align_on", [self._paths[w] for w, _n in pairs if w in self._paths], cut=bool(row.align.get("off")))
+        return self._mark(n)
+
     def block_of(self, node) -> str | None:
         """The block id of one of these nodes."""
         return self._ids.get(id(node))
