@@ -370,6 +370,38 @@ def filters_render(chans: dict[str, np.ndarray], valid: np.ndarray, mix: dict, k
     return (SimpleRenderEngine.finish(y, s).numpy() * v[None]).astype(np.float32)
 
 
+def graph_problem(s, p) -> str:
+    """Why the colours made per filter do not reach the Output where the combination ``p`` stands in the graph of the
+    session ``s``, in plain words ("" when they do): blocks between it and the Output that change its mix, or a
+    combination it reads."""
+    from ..core.workflow import base, combine_stage
+    try:
+        after = [CHANGES_MIX[base(x)] for x in s.all_stages(p) if base(x) in CHANGES_MIX]
+    except Exception:  # noqa: BLE001 - the chain not known now: nothing said
+        after = []
+    if after:
+        return _(AFTER_WHY).format(blocks=", ".join(_(b) for b in dict.fromkeys(after)))
+    for i in ((getattr(p, "source", None) or {}).get("fusion") or {}).get("inputs") or []:
+        try:
+            if combine_stage(s.p.workflow(i["pid"])):
+                return _(NESTED_WHY)
+        except Exception:  # noqa: BLE001 - an input the model cannot name now: not a combination said
+            continue
+    return ""
+
+
+def colours_applied(s, p, spec: dict, vals: dict) -> tuple[str, str]:
+    """(mode, why): the colours the Output really shows for the combination ``p`` at the settings ``vals`` ("mix" or
+    "per_filter") and, when Per filter is asked but cannot reach the Output, the reason in plain words."""
+    from ..stages.combine import PER_FILTER, colours_of, per_filter_problem
+    want = colours_of(type("P", (), {"colours": vals.get("colours") or "auto"})(), spec or {})
+    if want != PER_FILTER:
+        why = per_filter_problem(spec or {})
+        return "mix", (_(COLOURS_WHY.get(why, why)) if why and vals.get("colours") == PER_FILTER else "")
+    where = graph_problem(s, p)
+    return ("mix", where) if where else (PER_FILTER, "")
+
+
 def preview(small: dict, bal: dict, stage: str, spec: dict, p, off=(), solo=None,
             mix_only: bool = False) -> np.ndarray:
     """(3, h, w) in 0-1: the preview of the block with its settings ``p``, as its Output shows it: Measured, the
@@ -620,21 +652,8 @@ class CombineEditor(DraftEditor):
 
     def graph_problem(self) -> str:
         """Why the colours made per filter do not reach the Output where this combination stands in the graph, in plain
-        words ("" when they do): blocks between it and the Output that change its mix, or a combination it reads."""
-        from ..core.workflow import base, combine_stage
-        try:
-            after = [CHANGES_MIX[base(x)] for x in self.s.all_stages(self.p) if base(x) in CHANGES_MIX]
-        except Exception:  # noqa: BLE001 - the chain not known now: nothing said
-            after = []
-        if after:
-            return _(AFTER_WHY).format(blocks=", ".join(_(b) for b in dict.fromkeys(after)))
-        for i in self._wired():
-            try:
-                if combine_stage(self.s.p.workflow(i["pid"])):
-                    return _(NESTED_WHY)
-            except Exception:  # noqa: BLE001 - an input the model cannot name now: not a combination said
-                continue
-        return ""
+        words ("" when they do): ``graph_problem``."""
+        return graph_problem(self.s, self.p)
 
     def set_colours(self, key: str) -> bool:
         """Colours: Measured ("mix") or Per filter; the recipe's own rule kept as "auto" when it gives the same."""

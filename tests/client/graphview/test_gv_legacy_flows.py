@@ -317,6 +317,11 @@ def test_a_combination_panel_shows_its_named_inputs_and_its_settings(world):
     tips = {x.toolTip() for x in W.page.panel.findChildren(QLabel) if x.objectName() == "swatch"}
     assert tips == {"Hα hue 0°", "O III hue 180°"} and "Balance: On sky" in shown
     assert not {"Hα hue", "O III hue"} & shown
+    # Colours and each filter's curve too: one line says the mode the Output shows, no field nor list of their own
+    from PySide6.QtWidgets import QLineEdit
+    assert "Colours: Per filter" in shown and not {"Colours", "Filter stretches"} & shown
+    assert not any(x.text().strip() == "{}" for x in W.page.panel.findChildren(QLineEdit))
+    assert not any(c.findText("Automatic") >= 0 for c in W.page.panel.findChildren(QComboBox))
     assert W.m.set_fusion_weight(W.m.view(ho.pid), "OIII", 0.5) is True
     assert W.m.p.workflow(ho.pid).params["combine_ho"]["weights"] == {"OIII": 0.5}
     W.page.refresh()

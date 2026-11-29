@@ -1281,12 +1281,12 @@ class Panel(QWidget):
                 row.addWidget(ch)
             self.bv.addLayout(row)
         self.bv.addSpacing(6)
-        # the hues, the balance and the stars are set in the combination's editor (combineedit.py: the summary above
-        # says them); the recipe's other parameters stay here
+        # the hues, the balance, the stars, the colours and each filter's curve are set in the combination's editor
+        # (combineedit.py: the summary above says them); the recipe's other parameters stay here
         from .combineedit import hue_params
         hues = set(hue_params(spec or {}).values())
         self.recipe_settings(p, skip=hues)
-        hidden = {"values", "stars", "balance"} | hues
+        hidden = {"values", "stars", "balance", "colours", "stretches"} | hues
         self.settings(p, "fusion", groups=[(g, [r for r in rs if r.get("name") not in hidden])
                                            for g, rs in self._groups(p, "fusion")])
         self.bv.addSpacing(6)
@@ -1311,8 +1311,8 @@ class Panel(QWidget):
         """What the combination's editor sets, in one look: the palette (or each filter's hue as a swatch), the
         balance, and Adjust, which opens the editor in Inspect (as the Gradient block's panel opens its samples)."""
         from .combineedit import (
-            BALANCE_NAME, STARS_NAME, applied_values, fitting_palettes, has_balance, hue_colour, hue_params, palette_of,
-            stage_class, stars_only)
+            BALANCE_NAME, COLOURS_NAME, COLOURS_TIP, STARS_NAME, applied_values, colours_applied, fitting_palettes,
+            has_balance, hue_colour, hue_params, palette_of, stage_class, stars_only)
         from .graphnode import port_name
         wired = ((p.source or {}).get("fusion") or {}).get("inputs") or []
         vals = applied_values(stage_class(stage), spec, stored)
@@ -1341,6 +1341,11 @@ class Panel(QWidget):
                 row.addSpacing(4)
             row.addStretch(1)
             self.bv.addLayout(row)
+        if "colours" in vals:                             # the colours the Output really shows, as the editor lights
+            mode, why = colours_applied(self.s, p, spec, vals)
+            c = label(_("Colours: {how}").format(how=_(COLOURS_NAME[mode])), "small")
+            c.setToolTip(why or _(COLOURS_TIP[mode]))
+            self.bv.addWidget(c)
         if has_balance(spec, wired) and "balance" in vals:
             self.bv.addWidget(label(_("Balance: {how}").format(how=_(BALANCE_NAME.get(vals["balance"],
                                                                                      vals["balance"]))), "small"))

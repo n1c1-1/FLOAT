@@ -11,6 +11,7 @@
   "unwires {names}": "débranche {names}",
   "{filter} intensity {new}": "Intensité {filter} {new}",
   "Balance: {how}": "Équilibre : {how}",
+  "Colours: {how}": "Couleurs : {how}",
   "Balance: {old} → {new}": "Équilibre : {old} → {new}",
   "Each filter's nebula fitted onto the H-alpha's, never raised into its own noise.": "La nébuleuse de chaque filtre ajustée sur celle du H-alpha, sans jamais la monter dans son propre bruit.",
   "Each filter's sky brought to the H-alpha's (its median and its spread), whatever its signal.": "Le ciel de chaque filtre ramené à celui du H-alpha (sa médiane et sa dispersion), quel que soit son signal.",
