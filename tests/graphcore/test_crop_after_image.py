@@ -171,6 +171,11 @@ def test_a_file_solution_off_the_gaia_frame_is_moved_onto_it(tmp_path, monkeypat
     got = wcs_of(tmp_path / "astrometry" / "wcs.fits")
     x, y = got.world_to_pixel(sky)
     assert np.allclose(x, gaia[:, 0] + 14, atol=0.01) and np.allclose(y, gaia[:, 1] - 9, atol=0.01)
+    # a result made before the move is of an earlier version: the block says so and offers Recompute (the tester's
+    # 0-of-4 result stayed "up to date": the change had not raised the version); the keys' label stays frozen
+    from astro_gpu.core.store import recorded_version
+    assert recorded_version({"algorithm_version": "6"}) != ast.Astrometry.version == "7"
+    assert ast.Astrometry.key_label == "5"
 
 
 def test_the_image_stage_cuts_the_zone_and_moves_the_plate_solution(tmp_path):

@@ -146,7 +146,8 @@ class Astrometry(Stage):
                    "typical residual is a few hundredths of a pixel.")
     deps = ("inventory", "stack")
     Params = AstrometryParams
-    version = "6"          # 6: an image file's own plate solution is used as it is (Image block: FILE_WCS)
+    version = "7"          # 7: that solution is moved onto the Gaia stars when they agree on one offset
+    #                        6: an image file's own plate solution is used as it is (Image block: FILE_WCS)
     #                        2: the fine fit starts from Asterion's solution when it is installed: the corners can differ
     key_label = "5"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
                            # (NGC 7000 2 px, its Tycho-2 stars there 1.0 -> 0.5 px off; 10 frames 30 px, 6.2 -> 0.3)
