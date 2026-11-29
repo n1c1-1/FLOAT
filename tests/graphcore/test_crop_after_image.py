@@ -67,7 +67,9 @@ def test_images_on_one_plate_grid_are_combined_without_align_on_and_their_crop_c
     assert sky_grid(b)[:3] == ["sky", 80, 60] and sky_grid(b, [10, 5, 50, 45])[:3] == ["sky", 40, 40]
     assert problem(sky_grid(b), sky_grid(v)) == ""
     assert problem(sky_grid(b), sky_grid(v), sky_grid(off)) == \
-        "B is not on the grid of R: place Align on after its Stacking"
+        "B is not on the grid of R: place Align on after its Image"        # an Image row: no Stacking to name
+    assert problem(["frames", "k", 1, None], ["frames", "j", 1, None]) == \
+        "G is not on the grid of R: place Align on after its Stacking"
     z = [10, 5, 50, 45]
     assert problem(sky_grid(b, z), sky_grid(v, z)) == ""
     assert problem(sky_grid(b, z), sky_grid(v)) != ""                                  # one cropped, one not

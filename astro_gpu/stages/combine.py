@@ -237,6 +237,8 @@ TO_WIRE = "{names} to wire"
 NO_PLATE_SOLUTION = "the combination's inputs bring no plate solution"
 GRID_ONE = "{names} is not on the grid of {first}: place Align on after its Stacking"
 GRID_MANY = "{names} are not on the grid of {first}: place Align on after their Stacking"
+GRID_ONE_IMAGE = "{names} is not on the grid of {first}: place Align on after its Image"
+GRID_MANY_IMAGE = "{names} are not on the grid of {first}: place Align on after their Image"
 
 
 def grid_problem(inputs: list[dict], ports: tuple[str, ...]) -> str:
@@ -249,10 +251,14 @@ def grid_problem(inputs: list[dict], ports: tuple[str, ...]) -> str:
     name = lambda r: PORT_NAMES.get(r, r)  # noqa: E731
     from .image import same_sky_grid
     g0 = ins[0].get("grid")
-    off = [name(i["role"]) for i in ins[1:] if i.get("grid") != g0 and not same_sky_grid(i.get("grid"), g0)]
-    if not off:
+    bad = [i for i in ins[1:] if i.get("grid") != g0 and not same_sky_grid(i.get("grid"), g0)]
+    if not bad:
         return ""
-    return (GRID_MANY if len(off) > 1 else GRID_ONE).format(names=", ".join(off), first=name(ins[0]["role"]))
+    off = [name(i["role"]) for i in bad]
+    # the block the Align on goes after: the Image of an image file's row (its grid "sky" or "image"), else the Stacking
+    image = all(isinstance(i.get("grid"), list) and i["grid"][:1] in (["sky"], ["image"]) for i in bad)
+    one, many = (GRID_ONE_IMAGE, GRID_MANY_IMAGE) if image else (GRID_ONE, GRID_MANY)
+    return (many if len(off) > 1 else one).format(names=", ".join(off), first=name(ins[0]["role"]))
 
 
 def channel_of(lin: np.ndarray, channel: str) -> np.ndarray:

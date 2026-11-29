@@ -346,6 +346,8 @@ SPECTRA_CUT_TIP = "The star spectra installed on this computer go no fainter tha
 #: why a block waits for an input (issue #165): the reasons the planner gives for a combination or an Align on block
 WIRING_TEXTS = ("reference to wire", "{names} to wire", "{names} is not on the grid of {first}: place Align on after its "
                 "Stacking", "{names} are not on the grid of {first}: place Align on after their Stacking",
+                "{names} is not on the grid of {first}: place Align on after its Image",
+                "{names} are not on the grid of {first}: place Align on after their Image",
                 "the stack has no plate solution yet (Astrometry comes after)", "the reference brings no plate solution",
                 "the combination's inputs bring no plate solution")
 #: why the Adapted denoising is not offered on a single image (issue #174): the settings' greyed reason, the run's refusal

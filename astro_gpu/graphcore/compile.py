@@ -442,9 +442,10 @@ def _engine_message(text: str):
     translates those); the names it carries are kept as written."""
     import re
     from ..stages.align_on import NO_PLATE_REFERENCE, NO_REFERENCE
-    from ..stages.combine import GRID_MANY, GRID_ONE, TO_WIRE
+    from ..stages.combine import GRID_MANY, GRID_MANY_IMAGE, GRID_ONE, GRID_ONE_IMAGE, NO_PLATE_SOLUTION, TO_WIRE
     from .msg import M, typed
-    for t in (NO_REFERENCE, NO_PLATE_REFERENCE, GRID_ONE, GRID_MANY, TO_WIRE):
+    for t in (NO_REFERENCE, NO_PLATE_REFERENCE, GRID_ONE, GRID_MANY, GRID_ONE_IMAGE, GRID_MANY_IMAGE, TO_WIRE,
+              NO_PLATE_SOLUTION):
         names = re.findall(r"{(\w+)}", t)
         rx = "^" + re.sub(r"\\{(\w+)\\}", r"(?P<\1>.+?)", re.escape(t)) + "$"
         m = re.match(rx, text)
