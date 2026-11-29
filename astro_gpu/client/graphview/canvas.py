@@ -401,9 +401,12 @@ class GraphCanvas(QGraphicsView):
         summary = (old.get("summary") if prev and kind in MODEL_SUMMARY else doc.summary(b, model=False)) \
             if pending else doc.summary(b)
         line = summary                                   # the line under its name (the tooltip keeps the summary)
-        bd = {k: old.get(k) for k in ("fallback", "broken", "warned", "earlier")} if pending \
+        bd = {k: old.get(k) for k in ("fallback", "broken", "warned", "earlier", "flux")} if pending \
             else doc.badges(b)
         fallback = list(bd.get("fallback") or []) if state == "done" and not grey else []
+        if kind == "color" and state == "done" and not grey and not blk.off and (bd.get("flux") or fallback):
+            # what its result did, not what its settings say: no Gaia star was used, the factors are 1
+            summary = line = _("header calibration") if bd.get("flux") else _("no balance")
         # its result is of an earlier version of its method: a small mark and one line, the block stays up to date
         earlier = [tuple(v) for v in bd.get("earlier") or []] if state == "done" and not grey and not blk.off else []
         broken = bd.get("broken") or ""

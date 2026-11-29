@@ -388,6 +388,12 @@ def block_fallback(s, p, key: str) -> list[str]:
     return out
 
 
+def block_flux(s, p, key: str) -> bool:
+    """Whether the done stages of a block took the filters' header calibration (api.StageState.flux_calibrated)."""
+    info = getattr(s, "state_info", None)
+    return info is not None and any(getattr(info(p, x), "flux_calibrated", False) for x in run_stages(s, p, key))
+
+
 def block_earlier(s, p, key: str, stages=None) -> list[tuple[str, str]]:
     """The (from, to) of the stages of a block whose done result, in one workflow, was computed with an earlier version
     of their method than today's code (api.StageState.earlier), each once; [] when its results are today's. A fact of

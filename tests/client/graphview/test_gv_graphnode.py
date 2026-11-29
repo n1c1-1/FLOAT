@@ -59,3 +59,11 @@ def test_blockmap_reads_the_run_answers_of_the_model():
     model = SimpleNamespace(paths=[p1, p2], all_stages=lambda p: ["stack"], state=lambda p, st: states[(p.pid, st)])
     bm = graphnode.BlockMap(Compiled(map={"b5": [(1, "stacking"), (2, "stacking")]}), model)
     assert bm.state(bm.node("b5")) == "stale"                   # the worst over its workflows
+
+
+def test_color_block_knows_its_result_took_the_header_calibration(monkeypatch):
+    """The Color block's line says what its result did (no star used), read from the stage's state."""
+    from astro_gpu.api import StageState
+    s = SimpleNamespace(state_info=lambda p, x: StageState("done", "", "k", flux_calibrated=(x == "color")))
+    monkeypatch.setattr(graphnode, "run_stages", lambda s_, p, key: ["color"])
+    assert graphnode.block_flux(s, None, "couleur") is True

@@ -577,6 +577,8 @@
   "Open the layers panel": "Ouvrir le panneau des calques",
   "Fold the panel": "Replier le panneau",
   "Gaia stars · white balance": "étoiles Gaia · balance blancs",
+  "header calibration": "calibration en-tête",
+  "no balance": "sans balance",
   "Show mask": "Voir masque",
   "Red tint": "Teinte rouge",
   "The red over the picture, where the mask hides the layer. Off: the picture as it is, the brush still paints the mask.": "Le rouge sur l'image, là où le masque cache le calque. Décoché : l'image telle quelle, la brosse peint toujours le masque.",
