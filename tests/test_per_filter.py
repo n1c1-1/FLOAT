@@ -242,3 +242,41 @@ def test_a_line_added_to_broadband_filters_is_its_own_layer_in_screen():
     assert added[0, 48, 40] < added[2, 48, 40] - 0.05                           # (added: its negative line takes red)
     w = y[:, 48, 95]
     assert w[0] > 0.9 and w[2] < 0.5 and w[0] > w[1] > w[2]                     # the line: red, some green (H-beta)
+
+
+def test_the_editor_s_applied_picture_reads_the_result_s_filters_reduced_never_whole(tmp_path, monkeypatch):
+    """The combination's editor shows a per-filter result as its Output renders it, from its filters reduced by k: each
+    input read by bands of its file (client/combineedit.reduce_mean), its balance's maps applied to the block means.
+    The picture is the one made from the whole filters (stages/combine.run_filters, then reduced), and no band read is
+    the whole image (on a large result, the whole filters took several times the image in memory)."""
+    from astro_gpu.client import combineedit as ce
+    out = _run(tmp_path, C.CombineSHO, C.CombineSHO.Params(inputs=_sho_inputs(tmp_path)), "pf")
+    meta = json.loads((out / "drz_meta.json").read_text(encoding="utf-8"))
+    k = 2
+    roles, planes, valid = C.run_filters(out)
+    want = ce.filters_render({r: ce.reduce_mean(planes[i], k) for i, r in enumerate(roles)},
+                             ce.reduce_mean(valid.astype(np.float32), k) > 0.999, meta["mix"], k)
+    monkeypatch.setattr(ce, "BAND_ROWS", 16)                       # bands of 16 rows on an image of 96
+    seen = []
+    reduce = ce.reduce_mean
+
+    def spy(a, kk):
+        seen.append(a.shape)
+        return reduce(a, kk)
+    monkeypatch.setattr(ce, "reduce_mean", spy)
+    got = ce.applied_small(str(out), k)["img"]
+    assert np.abs(got - want).max() < 1e-5
+    assert seen and all(s == (H, W) for s in seen)                 # each channel and coverage, read by bands
+    monkeypatch.setattr(ce, "reduce_mean", reduce)
+    bands = []
+    real = np.asarray
+
+    def counted(a, *args, **kw):
+        r = real(a, *args, **kw)
+        if isinstance(a, np.memmap):
+            bands.append(r.shape)
+        return r
+    monkeypatch.setattr(ce.np, "asarray", counted)
+    ce.reduced_filters(meta, k)
+    monkeypatch.setattr(ce.np, "asarray", real)
+    assert bands and max(b[0] for b in bands) <= 16                # never more than a band of the files at a time

@@ -873,3 +873,19 @@ def test_a_block_between_the_combination_and_the_output_greys_per_filter_and_say
     p = ce.params_of(cls, spec, e._stored(), e.values())
     bal = ce.balance(sm, e._stage(), spec, e._balance_used())
     assert float(np.abs(e.result - ce.output_render(ce.mixed(sm, bal, e._stage(), spec, p))).max()) < 1e-5
+
+
+def test_a_result_of_an_earlier_version_is_said_beside_the_block_s_name(ed):
+    """The combination's result computed with an earlier version of its method (graphnode.block_earlier) is said in
+    the editor, beside its name, as the graph says it, with the command that brings it up to date on hover; a
+    result of today's version says nothing there."""
+    from types import SimpleNamespace
+    u = ed._ui
+    assert u["tag"].text() == ""
+    ed.s.state_info = lambda p, st: SimpleNamespace(state="done", earlier=("7", "8"), key=None, previous_key=None)
+    ed._sync()
+    assert "earlier version" in u["tag"].text() and "8" in u["tag"].text()
+    assert "Recompute" in u["tag"].toolTip()
+    ed.s.state_info = lambda p, st: SimpleNamespace(state="done", earlier=None, key=None, previous_key=None)
+    ed._sync()
+    assert u["tag"].text() == "" and u["tag"].toolTip() == ""

@@ -273,20 +273,32 @@ class _Quiet:
         pass
 
 
+#: the rows of the whole image ``reduce_mean`` reads at a time: a band of an image, never the whole of it
+BAND_ROWS = 2048
+
+
 def reduce_mean(a: np.ndarray, k: int) -> np.ndarray:
-    """An image (H, W) reduced by k x k block means (the incomplete border dropped)."""
+    """An image (H, W) reduced by k x k block means (the incomplete border dropped), read by bands of about BAND_ROWS
+    rows: a file mapped in memory (np.load's mmap_mode) is never read whole into memory."""
     if k <= 1:
         return np.asarray(a, np.float32)
     h, w = a.shape[0] // k, a.shape[1] // k
-    return np.asarray(a[:h * k, :w * k], np.float32).reshape(h, k, w, k).mean(axis=(1, 3))
+    out = np.empty((h, w), np.float32)
+    step = max(1, BAND_ROWS // k)
+    for i in range(0, h, step):
+        j = min(h, i + step)
+        out[i:j] = np.asarray(a[i * k:j * k, :w * k], np.float32).reshape(j - i, k, w, k).mean(axis=(1, 3))
+    return out
 
 
-def reduced_inputs(inputs: list[dict], spec: dict, pixels: int = PREVIEW_PIXELS) -> dict:
-    """The combination's inputs reduced to about ``pixels`` (block means), each its channel (stages/combine.channel_of),
-    and their covered pixels: {"chans", "valid", "k", "H", "W", "inputs"}. ValueError naming an input not computed."""
+def reduced_inputs(inputs: list[dict], spec: dict, pixels: int = PREVIEW_PIXELS, k: int | None = None) -> dict:
+    """The combination's inputs reduced to about ``pixels`` (block means; ``k``: the block's side, when given), each its
+    channel (stages/combine.channel_of: linear, so the channel of the block means is the block means of the channel),
+    and their covered pixels: {"chans", "valid", "k", "H", "W", "inputs"}. Each input is read by bands of its file
+    (``reduce_mean``): the whole images are never in memory. ValueError naming an input not computed."""
     from ..stages import recipes
     from ..stages.combine import IMAGES, channel_of
-    chans, valid, k, shape = {}, None, None, None
+    chans, valid, shape = {}, None, None
     for inp in inputs:
         d = Path(inp["dir"])
         name = IMAGES[inp.get("image", "output")][1]
@@ -294,13 +306,12 @@ def reduced_inputs(inputs: list[dict], spec: dict, pixels: int = PREVIEW_PIXELS)
             raise ValueError(_("{name} is not computed").format(name=_port(inp["role"])))
         arr = np.load(d / name, mmap_mode="r")
         H, W = arr.shape[-2:]
-        if k is None:
-            k = max(1, int(math.ceil(math.sqrt(H * W / pixels))))
+        if shape is None:
+            k = k or max(1, int(math.ceil(math.sqrt(H * W / pixels))))
             shape = (H, W)
-        ch = channel_of(np.asarray(arr), inp.get("channel", recipes.default_channel(spec, inp["role"])))
-        chans[inp["role"]] = reduce_mean(ch, k)
-        v = np.load(d / "valid.npy")
-        v = reduce_mean(v.astype(np.float32), k) > 0.999
+        small = np.stack([reduce_mean(c, k) for c in arr]) if arr.ndim == 3 else reduce_mean(arr, k)
+        chans[inp["role"]] = channel_of(small, inp.get("channel") or recipes.default_channel(spec, inp["role"]))
+        v = reduce_mean(np.load(d / "valid.npy", mmap_mode="r"), k) > 0.999
         valid = v if valid is None else (valid & v)
     if not chans:
         raise ValueError(_("No input to combine"))
@@ -452,16 +463,32 @@ def applied_small(result_dir: str, k: int) -> dict | None:
         k = max(1, int(math.ceil(math.sqrt(arr.shape[-2] * arr.shape[-1] / PREVIEW_PIXELS))))
     meta = json.loads((d / "drz_meta.json").read_text(encoding="utf-8")) if (d / "drz_meta.json").is_file() else {}
     if meta.get("colours") == "per_filter":             # its filters, as its Output renders them
-        from ..stages.combine import run_filters
         try:
-            roles, planes, valid = run_filters(d)
+            chans, v = reduced_filters(meta, k)
         except (KeyError, OSError, ValueError):
             return None
-        chans = {r: reduce_mean(planes[i], k) for i, r in enumerate(roles)}
-        v = reduce_mean(valid.astype(np.float32), k) > 0.999
         return {"img": filters_render(chans, v, meta["mix"], k), "tops": meta.get("channels") or {}}
     rgb = np.stack([reduce_mean(arr[c], k) for c in range(3)])
     return {"img": output_render(rgb), "tops": meta.get("channels") or {}}
+
+
+def reduced_filters(meta: dict, k: int) -> tuple[dict[str, np.ndarray], np.ndarray]:
+    """({role: its balanced filter, before its weight}, the covered pixels) of a result whose colours are per filter
+    (its drz_meta.json, ``meta``), reduced by ``k``: stages/combine.run_filters on the reduced inputs (``reduced_inputs``;
+    its balance is linear, so its maps on the block means are the block means of the balanced filters). The result's own
+    inputs and balance, whatever the block's settings are now; the whole filters are never read into memory."""
+    from ..stages.combine import apply_maps
+    mix = meta["mix"]
+    small = reduced_inputs(mix["inputs"], {}, k=k)
+    maps = {r: ({c: float(x) for c, x in m["coef"].items()}, float(m["offset"]))
+            for r, m in meta["balance"]["maps"].items()}
+    bal = apply_maps(maps, small["chans"])
+    chans = {}
+    for r in mix["roles"]:
+        c = bal[r]
+        c[~small["valid"]] = 0
+        chans[r] = c
+    return chans, small["valid"]
 
 
 def _port(role: str) -> str:
@@ -612,6 +639,19 @@ class CombineEditor(DraftEditor):
         p = p or self.p
         st = self._stage(p) if p is not None else None
         return self.s.state(p, st) if st else ""
+
+    def earlier(self, p=None) -> list[tuple[str, str]]:
+        """The combination's result computed with an earlier version of its method: (from, to) (graphnode.block_earlier
+        on its stage)."""
+        from .graphnode import block_earlier
+        p = p or self.p
+        st = self._stage(p) if p is not None else None
+        if not st:
+            return []
+        try:
+            return block_earlier(self.s, p, "fusion", [st])
+        except Exception:  # noqa: BLE001 - not known now (a stand-in model): nothing said
+            return []
 
     def norm(self, key: str, value):
         if key == "weights":

@@ -206,6 +206,11 @@ class DraftEditor(QObject):
     def applied_label(self) -> str:
         return _("Applied result") if self.state_of() == "done" else _("Previous settings")
 
+    def earlier(self, p=None) -> list[tuple[str, str]]:
+        """The (from, to) versions of the block's stages whose result was computed with an earlier version of their
+        method (graphnode.block_earlier); [] when its result is today's."""
+        return []
+
     def variant_why(self) -> str:
         return ""
 
@@ -817,7 +822,12 @@ class DraftEditor(QObject):
             u["title"].setText(self.heading())
             self._fill_drawer()
             stale = self.state_of() == "stale" and not draft
-            u["tag"].setText(_("Previous settings") if stale else "")
+            # a result of an earlier version of the block's method: said beside its name, as the graph says it
+            from .graphnode import RECOMPUTE, earlier_words
+            early = earlier_words(self.earlier()) if not stale else ""
+            u["tag"].setText(_("Previous settings") if stale else early)
+            u["tag"].setToolTip(_("Computed with an earlier version of its method: {action} to bring it up to "
+                                  "date").format(action=_(RECOMPUTE)) if early else "")
             for mode, _t, _tip in COMPARE:
                 b = u.get("cmp_" + mode)
                 if b is not None:
