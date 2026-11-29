@@ -520,6 +520,8 @@ def _open_combination(w):
     settle(w)
     wait(ed, 120)
     settle(w)
+    if ed.result is None and "not computed" in str(ed.error):
+        pytest.skip("the owner's reference project holds no results in its store (only its definition is kept)")
     return q, ed
 
 
