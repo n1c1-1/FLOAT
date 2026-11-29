@@ -848,3 +848,10 @@ def test_a_block_between_the_combination_and_the_output_greys_per_filter_and_say
     assert not u["colours_per_filter"].isEnabled() and "Denoise" in u["colours_per_filter"].toolTip()
     assert u["colours_note"].isVisibleTo(e.page) and "stretches the mix at once" in u["colours_note"].text()
     assert not u["stretch_Ha"].isEnabled() and "Denoise" in u["stretch_Ha"].toolTip()
+    # the card lit is the mode the Output really shows (Measured), not the setting greyed; the preview is that mode
+    assert u["colours_mix"].property("on") is True and u["colours_per_filter"].property("on") is False
+    sm = small_of(filters())
+    spec, cls = e._spec(), ce.stage_class(e._stage())
+    p = ce.params_of(cls, spec, e._stored(), e.values())
+    bal = ce.balance(sm, e._stage(), spec, e._balance_used())
+    assert float(np.abs(e.result - ce.output_render(ce.mixed(sm, bal, e._stage(), spec, p))).max()) < 1e-5

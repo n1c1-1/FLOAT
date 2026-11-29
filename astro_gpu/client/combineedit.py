@@ -370,11 +370,13 @@ def filters_render(chans: dict[str, np.ndarray], valid: np.ndarray, mix: dict, k
     return (SimpleRenderEngine.finish(y, s).numpy() * v[None]).astype(np.float32)
 
 
-def preview(small: dict, bal: dict, stage: str, spec: dict, p, off=(), solo=None) -> np.ndarray:
+def preview(small: dict, bal: dict, stage: str, spec: dict, p, off=(), solo=None,
+            mix_only: bool = False) -> np.ndarray:
     """(3, h, w) in 0-1: the preview of the block with its settings ``p``, as its Output shows it: Measured, the
-    stage's mix (``mixed``) through ``output_render``; Per filter, its balanced filters through ``filters_render``."""
+    stage's mix (``mixed``) through ``output_render``; Per filter, its balanced filters through ``filters_render``.
+    ``mix_only``: the Output stretches the mix at once whatever the setting (the editor's ``graph_problem``)."""
     from ..stages.combine import PER_FILTER, colours_of
-    if colours_of(p, spec) != PER_FILTER:
+    if mix_only or colours_of(p, spec) != PER_FILTER:
         return output_render(mixed(small, bal, stage, spec, p, off, solo))
     mix = stage_class(stage)().mix_of(p, spec, small["inputs"])
     on = {r for r in mix["roles"] if r not in off and (solo is None or r == solo)}
@@ -1066,10 +1068,11 @@ class CombineEditor(DraftEditor):
         why = self.colours_problem()
         where = self.graph_problem() if not why else ""
         per = self.colours_now() == "per_filter" and not where
+        applied = "per_filter" if per else "mix"         # the mode the Output really shows, lit even when greyed
         for key in COLOURS:
             c = u.get("colours_" + key)
             if c is not None:
-                _lit(c, self.colours_now() == key)
+                _lit(c, applied == key)
                 off = key == "per_filter" and bool(why or where)
                 c.setEnabled(not off)
                 c.setToolTip((_(COLOURS_WHY.get(why, why)) if why else where) if off else _(COLOURS_TIP[key]))
@@ -1142,6 +1145,7 @@ class CombineEditor(DraftEditor):
                 "applied": ap, "applied_balance": Combination.balance_of(
                     type("P", (), {"balance": ap.get("balance", "sky")})(), self._wired()),
                 "tunable": self.tunable(), "off": set(self.off), "solo": self.solo, "sig": self._sig(),
+                "mix_only": bool(self.graph_problem()),
                 "project": self.s.p, "result": self._result_key(),
                 "small": self.small if self.small is not None and self.small.get("sig") == self._sig() else None,
                 "want_applied": None}
@@ -1179,7 +1183,8 @@ class CombineEditor(DraftEditor):
                 b = run_balance(sm, req["stage"], req["spec"], req["balance"], result_dir)
                 out["bal"] = b
             p = params_of(cls, req["spec"], req["stored"], req["values"])
-            out["result"] = preview(sm, b, req["stage"], req["spec"], p, req["off"], req["solo"])
+            out["result"] = preview(sm, b, req["stage"], req["spec"], p, req["off"], req["solo"],
+                                    req.get("mix_only", False))
             out["ms"] = 1000 * (time.perf_counter() - t0)
         except Exception as e:  # noqa: BLE001 - said over the image, the editor goes on
             out["error"] = str(e)
@@ -1191,7 +1196,8 @@ class CombineEditor(DraftEditor):
                     sm, req["stage"], req["spec"], req["applied_balance"], result_dir)
                 pa = params_of(cls, req["spec"], req["stored"], req["applied"])
                 out["applied"] = {"pid": req["pid"], "key": req["result"], "tops": {},
-                                  "img": preview(sm, ab, req["stage"], req["spec"], pa, req["off"], req["solo"])}
+                                  "img": preview(sm, ab, req["stage"], req["spec"], pa, req["off"], req["solo"],
+                                                 req.get("mix_only", False))}
             except Exception:  # noqa: BLE001 - not made: Applied greyed
                 pass
         elif req["want_applied"]:        # the block's own result: shown even when its inputs cannot be read now
