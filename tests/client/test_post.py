@@ -2690,10 +2690,12 @@ def test_the_export_writes_only_into_the_folder_chosen_and_it_reads_back(exporti
     fits.PrimaryHDU(header=w.to_header()).writeto(wfile)
     s.worker.renderer.wcs_of = lambda pid: wfile
     before = tree(s.out.parent)                                                              # the whole temporary tree
-    expect = Composer(LayerSource(lambda pid: s.folders.get(pid), LayerService(DEV))).compose(
-        snapshot(v.layers), 0).rgb                                                           # the composition at full resolution
-    cv = v.src.canvas
-    assert expect.shape == (cv[1], cv[0], 3)
+    cp = Composer(LayerSource(lambda pid: s.folders.get(pid), LayerService(DEV)))
+    with cp.exact_canvas():                         # the composition at full resolution, on the whole area to the pixel
+        expect = cp.compose(snapshot(v.layers), 0).rgb
+    fw, fh, (fx, fy) = v._canvas.full
+    cv = (fw, fh)
+    assert expect.shape == (cv[1], cv[0], 3) and cv != v.src.canvas                  # (Post's image: multiples of 8)
     d = ExportDialog(s.view)
     try:
         d.dest.setText((s.out / "heart_16bit.tif").as_posix())
@@ -2736,7 +2738,7 @@ def test_the_export_writes_only_into_the_folder_chosen_and_it_reads_back(exporti
         hist_lines = [str(x) for x in h[0].header["HISTORY"]]
     assert any(x.startswith("layer Full") for x in hist_lines) and any("its filter Saturation" in x for x in hist_lines)
     assert "sky=1" in "".join(hist_lines), hist_lines                                 # (a line may wrap in it)
-    ox, oy = 24, 8                                                                           # where the canvas starts on the grid
+    ox, oy = fx, fy                                                                          # where the area starts on the grid
     for x, y in ((0, 0), (300, 200), (cv[0] - 1, cv[1] - 1)):
         assert np.allclose(w.pixel_to_world_values(ox + x, oy + y), w2.pixel_to_world_values(x, cv[1] - 1 - y),
                            atol=1e-9)
@@ -2770,10 +2772,15 @@ def test_the_export_reduced_matches_the_half_resolution_preview(exporting, preps
     v.push()
     assert s.settle()
     preview = shown(v)                                                                       # the half image on the screen
+    # the export is the whole area to the pixel, Post's image its part on multiples of 8: the export at half its size,
+    # Post's image cut out of it
+    fw, fh, (fx, fy) = v._canvas.full
+    dx, dy = v._canvas.origin[0] - fx, v._canvas.origin[1] - fy
+    assert fw % 2 == 0 and dx % 2 == 0 and dy % 2 == 0 and fw >= fh
     d = ExportDialog(s.view)
     try:
         d.dest.setText((s.out / "r_16bit.tif").as_posix())
-        d.size_cb.addItem("Screen", 344)                                                     # the long side of the half image
+        d.size_cb.addItem("Screen", fw // 2)                                                 # the long side at half
         d.size_cb.setCurrentIndex(d.size_cb.count() - 1)
         run_dialog(s, d)
         assert d.error == ""
@@ -2781,6 +2788,7 @@ def test_the_export_reduced_matches_the_half_resolution_preview(exporting, preps
     finally:
         d.accept()
         d.deleteLater()
+    a = a[dy // 2:dy // 2 + preview.shape[0], dx // 2:dx // 2 + preview.shape[1]]
     assert a.shape == preview.shape
     diff = np.abs(a.astype(np.float64) / 65535 * 255 - preview.astype(np.float64))
     # the engine's own half rendering differs from its reduced full rendering on the stars (a point star reduced
@@ -3464,7 +3472,9 @@ def test_the_history_beside_a_cropped_export_says_the_picture_written_and_its_cr
                                             crop=(10, 20, 110, 80), history=True),
                lambda f, m: None, writer=lambda rgb, out, opts, meta: got.append(meta["history"]) or [])
     assert got[0]["canvas"] == {"width": 100, "height": 60, "origin": [canvas.origin[0] + 10, canvas.origin[1] + 20]}
-    assert got[0]["crop"] == [10, 20, 110, 80]
+    fx, fy = canvas.full[2]                                         # the box in the whole area's pixels
+    dx, dy = canvas.origin[0] - fx, canvas.origin[1] - fy
+    assert got[0]["crop"] == [10 + dx, 20 + dy, 110 + dx, 80 + dy]
 
 
 def test_show_mask_is_greyed_without_a_mask(post):

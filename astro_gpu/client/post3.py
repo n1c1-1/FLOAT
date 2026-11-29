@@ -124,6 +124,7 @@ from .postengine import (
     THUMB,
     children,
     crop_within,
+    export_size,
     has_synth,
     is_alone,
     is_group,
@@ -2574,6 +2575,7 @@ class PostView(QWidget):
         if res.kind != "thumbs":
             self._last_seq[res.kind] = res.seq
         if res.canvas is not None:
+            said = self._canvas is None or self._canvas.full != res.canvas.full
             self._canvas = res.canvas
             size = (res.canvas.W, res.canvas.H)
             if self.src.canvas != size:
@@ -2582,6 +2584,8 @@ class PostView(QWidget):
                 self._refresh_before()                          # (the compared side is drawn on this grid)
                 if self.crop and not self.b_crop.isChecked():       # the crop kept, inside the image as it is now
                     self.viewer.crop_box = self._crop_shown()
+            if said:                                            # the size the Crop panel says is the export's
+                self._crop_info()
             if self.ann_show["grid"] or self.ann_show["objects"]:
                 self._want_annotations()
         if res.kind == "thumbs":
@@ -4922,9 +4926,14 @@ class PostView(QWidget):
 
     def _crop_info(self):
         if getattr(self, "crop_size", None) is not None:
-            W, H = self.src.size()
-            x0, y0, x1, y1 = self._crop_shown() or (0, 0, W, H)          # the size the export will have
-            self.crop_size.setText(f"{x1 - x0} × {y1 - y0} px")
+            cv = getattr(self, "_canvas", None)
+            if cv is not None and (cv.W, cv.H) == tuple(self.src.size()):
+                w, h = export_size(self.crop, cv)                       # the size the export will have, to the
+            else:                                                       # pixel (Post's image ends on its levels')
+                W, H = self.src.size()
+                x0, y0, x1, y1 = self._crop_shown() or (0, 0, W, H)
+                w, h = x1 - x0, y1 - y0
+            self.crop_size.setText(f"{w} × {h} px")
             self.crop_off.setEnabled(self.crop is not None)
 
     def _crop_props(self):

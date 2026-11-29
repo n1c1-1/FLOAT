@@ -1728,10 +1728,13 @@ _SYNTH_AS_IT_COMES: dict | None = None
 # ======================================================================== what the composition reads
 @dataclass
 class Canvas:
-    """The image of Post: the area every workflow layer covers, in the pixels of the first (bottom) layer's grid."""
+    """The image of Post: the area every workflow layer covers, in the pixels of the first (bottom) layer's grid. Its
+    ends are on multiples of ``ALIGN`` (its levels); ``full`` is that area to the pixel, (W, H, origin), the picture
+    an export writes (None: the same)."""
     W: int
     H: int
     origin: tuple[int, int] = (0, 0)
+    full: tuple | None = None
 
     def size(self, level: float) -> tuple[int, int]:
         """The canvas at a level: 1 / 2^level of its pixels each way, rounded up. A level between two powers of two
@@ -1753,6 +1756,29 @@ def crop_within(crop, W: int, H: int) -> tuple[int, int, int, int] | None:
     x0, y0, x1, y1 = (int(v) for v in crop)
     x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, int(W)), min(y1, int(H))
     return (x0, y0, x1, y1) if x1 > x0 and y1 > y0 else None
+
+
+def export_box(crop, cv: Canvas) -> tuple[int, int, int, int] | None:
+    """The part of the image an export writes, in the pixels of the whole area (``cv.full``), None for all of it.
+    The crop is drawn on Post's image, whose ends are rounded to its levels' multiples: an edge of the box on an edge
+    of that image is the edge of the whole area (a zone of 5933 px was written 5928 px wide)."""
+    fw, fh, fo = cv.full or (cv.W, cv.H, cv.origin)
+    c = crop_within(crop, cv.W, cv.H)
+    if c is None:
+        return None
+    dx, dy = cv.origin[0] - fo[0], cv.origin[1] - fo[1]
+    x0, y0, x1, y1 = c
+    box = (0 if x0 <= 0 else x0 + dx, 0 if y0 <= 0 else y0 + dy,
+           fw if x1 >= cv.W else x1 + dx, fh if y1 >= cv.H else y1 + dy)
+    return None if box == (0, 0, fw, fh) else box
+
+
+def export_size(crop, cv: Canvas) -> tuple[int, int]:
+    """The size of the picture an export writes (``export_box``)."""
+    box = export_box(crop, cv)
+    if box is None:
+        return (cv.full or (cv.W, cv.H))[:2]
+    return box[2] - box[0], box[3] - box[1]
 
 
 class Unreadable(Exception):
@@ -2155,6 +2181,29 @@ THUMB_ITEMS = 4096                      # the mask thumbnails kept, by the rows 
 from .postmix import MixRendering  # noqa: E402 - the composer's mixes of the layer tree (it reads this module)
 
 
+class _ExactCanvas:
+    """``Composer.exact_canvas``: the provider's canvas to the pixel while it is entered."""
+
+    def __init__(self, composer):
+        self.cp = composer
+
+    def __enter__(self):
+        prov = self.cp.provider
+        self.had = "align" in vars(prov)
+        self.was = getattr(prov, "align", ALIGN)
+        prov.align, self.cp._canvas = 1, None
+        return self
+
+    def __exit__(self, *_exc):
+        prov = self.cp.provider
+        if self.had:
+            prov.align = self.was
+        else:
+            del prov.align                                  # its class's own again
+        self.cp._canvas = None
+        return False
+
+
 class Composer(MixRendering):
     """The composition of the layers. One per render worker: it owns the caches (the workflow layers' images by
     content, the brushes' rasters), so it is used from one thread only. ``cache_bytes``: all the caches together
@@ -2222,6 +2271,13 @@ class Composer(MixRendering):
         if self._canvas is None or self._canvas[0] != key:
             self._canvas = (key, self.provider.canvas(pids))
         return self._canvas[1]
+
+    def exact_canvas(self):
+        """For an export at full resolution (``with composer.exact_canvas():``): inside, the canvas is the area the
+        layers share to the pixel, not rounded to the multiples of ``ALIGN`` Post's levels need (a zone of 5933 px gave
+        a picture of 5928: the end was cut to the multiple below); Post's own canvas comes back after. Used by the render
+        worker's thread only, between two of Post's renders: a view never sees it."""
+        return _ExactCanvas(self)
 
     def forget(self):
         """Drop every cached image (the results changed on disk, or an Undo)."""
