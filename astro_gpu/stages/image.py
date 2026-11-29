@@ -182,17 +182,15 @@ def sky_grid(path: str | Path, zone: list[int] | None = None) -> list | None:
 
 @functools.lru_cache(maxsize=64)
 def _sky_grid(path: str, _mtime: int, _size: int, zone: tuple | None) -> list | None:
-    import warnings
     try:
         from astropy.io import fits
-        from astropy.wcs import WCS
+
+        from ..core.wcsread import wcs_of
         with fits.open(path, memmap=True, lazy_load_hdus=True) as h:
-            hd = next((x.header for x in h if int(x.header.get("NAXIS", 0)) >= 2), None)
+            hd = next((x.header.copy() for x in h if int(x.header.get("NAXIS", 0)) >= 2), None)
         if hd is None:
             return None
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            w = WCS(hd).celestial
+        w = wcs_of(hd, celestial=True)
         if not w.has_celestial or not w.wcs.ctype[0].strip():
             return None
         W, H = int(hd["NAXIS1"]), int(hd["NAXIS2"])

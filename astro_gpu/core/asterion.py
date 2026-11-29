@@ -313,15 +313,15 @@ def solution_from(answer: dict, matches: np.ndarray, shape: tuple[int, int], sec
     import warnings
 
     from astropy.io import fits
-    from astropy.wcs import WCS
     if not answer.get("solved") or not isinstance(answer.get("wcs"), dict):
         return None
     hdr = fits.Header()
     for k, v in answer["wcs"].items():
         hdr[k] = v
+    from .wcsread import wcs_of
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")            # astropy's notes on the SIP keywords of a TAN-SIP header
-        w = WCS(hdr)
+        w = wcs_of(hdr)
     H, W = shape
     c = w.pixel_to_world(W / 2, H / 2)
     rot = float(answer.get("rotation", np.nan))

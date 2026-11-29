@@ -40,19 +40,19 @@ MIN_MATCHED = 0.25
 
 
 def plate_solution(path: str | Path):
-    """The plate solution in a FITS header, or None (any other file, or a FITS without one)."""
+    """The plate solution in a FITS header (its image's, else its first one: a solution file has no image), or None
+    (any other file, or a FITS without one); read by ``core.wcsread.wcs_of``."""
     if Path(path).suffix.lower() not in (".fits", ".fit", ".fts"):
         return None
-    import warnings
-
     from astropy.io import fits
-    from astropy.wcs import WCS
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        try:
-            wcs = WCS(fits.getheader(path)).celestial
-        except Exception:  # noqa: BLE001 - a header astropy cannot read as a solution: none
-            return None
+
+    from ..core.wcsread import wcs_of
+    try:
+        with fits.open(path, memmap=True, lazy_load_hdus=True) as h:
+            hd = next((x.header for x in h if int(x.header.get("NAXIS", 0)) >= 2), h[0].header).copy()
+        wcs = wcs_of(hd, celestial=True)
+    except Exception:  # noqa: BLE001 - a header astropy cannot read as a solution: none
+        return None
     return wcs if wcs.has_celestial and wcs.wcs.ctype[0].strip() else None
 
 

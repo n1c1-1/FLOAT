@@ -241,13 +241,8 @@ def _wcs_of(p, wid: int, which: str):
     out = api.stage_outputs(p, wid, "astrometry", which)
     if out is None or not (Path(out.dir) / "wcs.fits").is_file():
         return None
-    import warnings
-
-    from astropy.io import fits
-    from astropy.wcs import WCS
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        return WCS(fits.getheader(Path(out.dir) / "wcs.fits"))
+    from ...core.wcsread import wcs_of
+    return wcs_of(Path(out.dir) / "wcs.fits")
 
 
 # ---------------------------------------------------------------------------------------------- the sky grid

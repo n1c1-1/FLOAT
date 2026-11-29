@@ -48,7 +48,6 @@ from ..postengine import (
     is_pixel,
     only_layer,
     source_id,
-    source_ids,
     sub_layer,
     sub_role,
     subs_of,
@@ -1122,13 +1121,8 @@ def _solution(sol):
     """An astropy WCS from what the render worker gives (a wcs.fits path, a header or a WCS)."""
     if sol is None or hasattr(sol, "all_world2pix"):
         return sol
-    import warnings
-
-    from astropy.io import fits
-    from astropy.wcs import WCS
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        return WCS(fits.getheader(sol) if isinstance(sol, str | Path) else sol, naxis=2)
+    from ...core.wcsread import wcs_of
+    return wcs_of(sol, naxis=2)
 
 
 def export_header(sol):

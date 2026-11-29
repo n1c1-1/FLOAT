@@ -2725,8 +2725,6 @@ def _survey_small(project, pid: int, sm: dict, fetch: bool = False) -> dict:
     ``fetch`` (the survey's toggle, an explicit action of the user)."""
     import json
 
-    from astropy.io import fits
-    from astropy.wcs import WCS
     from astropy.wcs.utils import proj_plane_pixel_scales
 
     from ..api import stage_outputs
@@ -2741,7 +2739,8 @@ def _survey_small(project, pid: int, sm: dict, fetch: bool = False) -> dict:
             raise ValueError(_("the field is not solved yet (Astrometry)"))
         if not os.path.isfile(f"{out.dir}/wcs.fits"):        # Astrometry continued without a solution (its fallback)
             raise ValueError(_("the field was not identified: no plate solution"))
-        wd = WCS(fits.getheader(f"{out.dir}/wcs.fits"))
+        from ..core.wcsread import wcs_of
+        wd = wcs_of(f"{out.dir}/wcs.fits")
         scale = float(np.mean(proj_plane_pixel_scales(wd.celestial))) * 3600.0
         img, name = survey_on_grid(wd, sm["W"], sm["H"], scale, log=lambda *a: None, fetch=fetch)
     k = int(round(1 / sm["f"]))

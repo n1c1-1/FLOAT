@@ -345,8 +345,9 @@ def oriented_wcs(header, H: int, W: int, origin=(0, 0), k: int = 0, flip: bool =
     (H x W before orientation), turned k quarter turns, mirrored, resized by ``zoom``. The distortion terms (SIP) are
     kept for a plain crop and dropped otherwise (noted in the header)."""
     from astropy.io import fits
-    from astropy.wcs import WCS
-    w = WCS(header)
+
+    from ..core.wcsread import wcs_of
+    w = wcs_of(header)
     T = _pixel_map(H, W, origin, k, flip, zoom)
     A, t = T[:2, :2], T[:2, 2]
     cd = w.wcs.cd if w.wcs.has_cd() else w.pixel_scale_matrix

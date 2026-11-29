@@ -315,7 +315,6 @@ def fetch_reprojected(hips: str, wd, W: int, H: int, scale: float, fetch: bool =
     """hips2fits cut-out on a TAN grid 3x coarser than the stack, then bilinear reprojection onto the stack (from the
     cache; ``fetch``: downloaded when it is not there)."""
     from astropy.io import fits
-    from astropy.wcs import WCS
     from reproject import reproject_interp
     c = wd.pixel_to_world(W / 2, H / 2)
     cs = 3 * scale / 3600.0
@@ -330,5 +329,6 @@ def fetch_reprojected(hips: str, wd, W: int, H: int, scale: float, fetch: bool =
     if data is None:
         raise StageError("the CDS cut-out service has no image for this field")
     img = fits.open(io.BytesIO(data))[0].data.astype(np.float32)
-    out, foot = reproject_interp((img, WCS(hdr)), wd, shape_out=(H, W), order="bilinear")
+    from ..core.wcsread import wcs_of
+    out, foot = reproject_interp((img, wcs_of(hdr)), wd, shape_out=(H, W), order="bilinear")
     return np.where(foot > 0, out, np.nan).astype(np.float32)

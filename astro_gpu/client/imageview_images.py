@@ -280,11 +280,11 @@ def read_file(path: str | os.PathLike, frame: bool = False) -> tuple[np.ndarray,
         cfa = str(hdr.get("BAYERPAT", "")).strip().upper() if data.ndim == 2 else ""
         wcs = None
         if "CTYPE1" in hdr:
-            from astropy.wcs import WCS
+            from ..core.wcsread import wcs_of
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 try:
-                    wcs = WCS(hdr, naxis=2)
+                    wcs = wcs_of(hdr, naxis=2)
                 except Exception:  # noqa: BLE001 - an unreadable solution: no sky readout
                     wcs = None
         return data, cfa, wcs
@@ -326,10 +326,8 @@ def _wcs_of(w):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
-            if isinstance(w, str | os.PathLike):
-                from astropy.io import fits
-                return WCS(fits.getheader(w), naxis=2)
-            return WCS(w, naxis=2)
+            from ..core.wcsread import wcs_of
+            return wcs_of(os.fspath(w) if isinstance(w, os.PathLike) else w, naxis=2)
         except Exception:  # noqa: BLE001
             return None
 
