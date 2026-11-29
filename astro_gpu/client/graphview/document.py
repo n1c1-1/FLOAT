@@ -118,7 +118,7 @@ class MemoryDocument:
 
 def model_badges(m, b, kind, state) -> dict:
     """The badges of block ``b`` from a project model ``m`` (blocks.py Graph's rules, on BlockMap's node)."""
-    from ..graphnode import block_fallback, block_flux, node_earlier
+    from ..graphnode import block_fallback, block_flux, block_per_filter, node_earlier
     n = m.block_map.node(b)
     if n is None:
         return {}
@@ -144,6 +144,7 @@ def model_badges(m, b, kind, state) -> dict:
             out["fallback"] += [w for w in block_fallback(m, q, n.key) if w not in out["fallback"]]
         if kind == "color":                              # what its result did (its line says it: no star was used)
             out["flux"] = any(block_flux(m, q, n.key) for q in paths)
+            out["per_filter"] = any(block_per_filter(m, q, n.key) for q in paths)
     if state == "done":
         # its result is of an earlier version of its method: the block is shown amber (one rule: graphnode.node_earlier)
         out["earlier"] = node_earlier(m, n, kind)

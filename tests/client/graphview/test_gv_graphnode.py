@@ -67,3 +67,12 @@ def test_color_block_knows_its_result_took_the_header_calibration(monkeypatch):
     s = SimpleNamespace(state_info=lambda p, x: StageState("done", "", "k", flux_calibrated=(x == "color")))
     monkeypatch.setattr(graphnode, "run_stages", lambda s_, p, key: ["color"])
     assert graphnode.block_flux(s, None, "couleur") is True
+
+
+def test_color_block_knows_it_came_after_a_combination_whose_colours_are_per_filter(monkeypatch):
+    """The Color block's line says what its result did after a combination whose colours are made per filter: nothing
+    to balance (stages/color.py, its metric "per_filter")."""
+    from astro_gpu.api import StageState
+    s = SimpleNamespace(state_info=lambda p, x: StageState("done", "", "k", per_filter=(x == "color")))
+    monkeypatch.setattr(graphnode, "run_stages", lambda s_, p, key: ["color"])
+    assert graphnode.block_per_filter(s, None, "couleur") is True and graphnode.block_flux(s, None, "couleur") is False

@@ -443,5 +443,6 @@
   "Stretched with the stars mix: its own filters, mask and spot healing act on it before the filters are mixed.": "Étiré avec le mélange des étoiles : ses filtres, son masque et son Tampon correcteur agissent sur lui avant le mélange des filtres.",
   "The structure is the graph's: this row cannot be dragged": "La structure est celle du graphe : cette ligne ne se déplace pas",
   "Duplicate, rename or delete the layer itself": "Dupliquez, renommez ou supprimez le calque lui-même",
-  "at the bottom": "en bas"
+  "at the bottom": "en bas",
+  "The combination makes its colours per filter: each filter has its own curve (its Black and Stretch in the combination's editor), Sky and the other settings act on all of them": "La combinaison fait ses couleurs par filtre : chaque filtre a sa propre courbe (son Noir et son Étirement dans l'éditeur de la combinaison), Ciel et les autres réglages agissent sur tous"
 }

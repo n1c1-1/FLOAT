@@ -287,6 +287,19 @@ def is_master(s, lay: dict) -> bool:
         return False
 
 
+#: why a combination's master layer has no base stretch to choose when its colours are made per filter
+PER_FILTER_STRETCH = ("The combination makes its colours per filter: each filter has its own curve (its Black and "
+                      "Stretch in the combination's editor), Sky and the other settings act on all of them")
+
+
+def layer_stretch_state(lay: dict) -> tuple[bool, str]:
+    """(available, why not) of a workflow layer's choice of base stretch: greyed on a combination's master layer whose
+    colours are made per filter (each filter its own curve)."""
+    if is_fusion(lay) and ((mix_at(lay, "starless") or {}).get("fusion") or {}).get("colours") == "per_filter":
+        return False, _(PER_FILTER_STRETCH)
+    return True, ""
+
+
 def layer_slider_state(s, p, lay: dict, key: str, part, stretch: str | None = None) -> tuple[bool, str]:
     """(available, why not) of a slider of a workflow layer: ONE rule for every place that shows it (Post's panel, the
     Combine layers block's panel, its Inspect editor). The model's (the layer's kind, the blocks it needs); a setting
@@ -4472,6 +4485,10 @@ class PostView(QWidget):
                        "an object far brighter than the sky (a planetary nebula, a galaxy core), which Automatic "
                        "flattens near white; its structure and its colours are kept"))
         c.setCurrentIndex(LAYER_STRETCHES.index(layer_stretch(lay)))
+        ok, why = layer_stretch_state(lay)
+        if not ok:                                       # each filter has its own curve (stages/combine.py, Colours)
+            c.setEnabled(False)
+            c.setToolTip(why)
         # (the panel is built again by the choice: once the list has closed)
         c.activated.connect(lambda i, c=c: QTimer.singleShot(0, lambda k=c.itemData(i): self.set_stretch(lay, k)))
         r.addWidget(c, 1)

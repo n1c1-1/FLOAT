@@ -235,6 +235,7 @@ class StageState:
     fallback: str = ""
     earlier: tuple[str, str] | None = None
     flux_calibrated: bool = False     # a Color result that took the filters' header calibration (no balance made)
+    per_filter: bool = False          # a Color result after a combination whose colours are per filter (none made)
 
 
 @dataclass
@@ -1891,7 +1892,8 @@ def states(p: Project2, update: bool = True) -> dict[tuple[int, str], StageState
                     out[(w.id, s)] = StageState("stale", REASON_UPSTREAM_REDONE, k, k, earlier=earlier)
                 else:
                     out[(w.id, s)] = StageState("done", "", k, fallback=str(m.get("fallback") or ""), earlier=earlier,
-                                              flux_calibrated=bool((m.get("metrics") or {}).get("flux_calibrated")))
+                                              flux_calibrated=bool((m.get("metrics") or {}).get("flux_calibrated")),
+                                              per_filter=bool((m.get("metrics") or {}).get("per_filter")))
                 # the key of the folder that holds it (a result found under earlier key labels: its own key, as
                 # state.json has it since it was computed: nothing changes there, and it stays the "previous result"
                 # of the stage once a setting changes)

@@ -648,3 +648,10 @@ def test_a_per_filter_hue_or_intensity_drag_measures_nothing_again(monkeypatch):
         draft = comp.compose(pe.normalize([h]), 0, draft=True).rgb
         assert np.abs(draft - comp.compose(pe.normalize([h]), 0).rgb).max() < 1e-6
     assert len(calls) == 1
+
+
+def test_a_per_filter_combination_has_no_base_stretch_to_choose_and_says_why():
+    from astro_gpu.client.post3 import layer_stretch_state
+    ok, why = layer_stretch_state(pe.normalize([per_filter_master()])[0])
+    assert not ok and "per filter" in why and "own curve" in why
+    assert layer_stretch_state(pe.normalize([master()])[0]) == (True, "")
