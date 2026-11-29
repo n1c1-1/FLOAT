@@ -5744,6 +5744,7 @@ class PostPage3(QWidget):
     """The Post, or what is missing for it."""
     goWorkflow = Signal()
     openImages = Signal()
+    runAll = Signal()                                    # the window's Run: nothing computed, something to compute
 
     def __init__(self, session, parent=None, *, worker: RenderWorker | None = None, persist: bool = True):
         super().__init__(parent)
@@ -5770,8 +5771,14 @@ class PostPage3(QWidget):
         self.empty_list = QVBoxLayout()
         self.empty_list.setSpacing(2)
         ev.addLayout(self.empty_list)
+        # the useful action first: Run when the project has images and workflows with nothing computed (the window's
+        # Run, same action); Open images stays primary for a project with no images
+        self.b_run = set_icon(QPushButton(_("Run")), "run", 16, "on_accent")
+        self.b_run.setToolTip(_("Run every workflow, up to the review pauses"))
+        self.b_run.clicked.connect(self.runAll.emit)
+        ev.addWidget(self.b_run, 0, Qt.AlignHCenter)
         o = set_icon(QPushButton(_("Open images…")), "block_image", 16, "on_accent")
-        o.setObjectName("primary")
+        self.b_open_images = o
         o.setToolTip(_("Each image becomes a layer, and a block in the graph"))
         o.clicked.connect(self.openImages.emit)
         ev.addWidget(o, 0, Qt.AlignHCenter)
@@ -5838,6 +5845,10 @@ class PostPage3(QWidget):
         self.empty_pic.setVisible(last is not None)
         if last is not None:
             self.empty_pic.setPixmap(last)
+        can_run = bool(coming) and last is None and self._can_run()
+        self.b_run.setVisible(can_run)
+        self._primary(self.b_run, can_run)
+        self._primary(self.b_open_images, not can_run)
         asked = self.view.layer(self._asked) if self._asked is not None else None
         if asked is None and self._asked is not None and hasattr(self.s, "post_layer"):
             asked = self.s.post_layer(self._asked)
@@ -5847,6 +5858,19 @@ class PostPage3(QWidget):
             if asked is not None and asked.get("name") == name:     # Open in Post of this layer's block
                 lb.setStyleSheet(f"color: {ACCENT}; font-weight: 600;")
             self.empty_list.addWidget(lb, 0, Qt.AlignHCenter)
+
+    def _can_run(self) -> bool:
+        try:
+            return bool(self.s.paths) and bool(self.s.has_data())
+        except Exception:  # noqa: BLE001 - a model without the surface: Open images stays the action
+            return False
+
+    @staticmethod
+    def _primary(button, on: bool) -> None:
+        """The blue main button of the page: one at a time."""
+        button.setObjectName("primary" if on else "")
+        button.style().unpolish(button)
+        button.style().polish(button)
 
     def add_image_layer(self, name: str, source, key: str) -> dict:
         """Inspect sends a stage's image to Post: a stack, a gradient-removed image, a denoised image. It becomes a

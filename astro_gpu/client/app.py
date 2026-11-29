@@ -1332,6 +1332,7 @@ class Main(QMainWindow):
         page.set_image_resolver(lambda key, p=self.s.p: resolve_key(p, key))   # the layers Inspect sent, reopened
         page.goWorkflow.connect(lambda: self.set_mode(0))
         page.openImages.connect(self.open_images)
+        page.runAll.connect(self.launch)
         page.view.openImages.connect(self.open_images)
         # nothing is computed without the user's Run: Post's own Run (its bar over outdated results) runs; what Post asks
         # by itself (an image's kind changed) is marked to compute and said, with a Run link (the testers: changing the
