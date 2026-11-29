@@ -451,17 +451,34 @@ class GradientEditor(QObject):
             chs.append({"kind": "params", "items": [("gradient", k, None if v == [] else v)
                                                     for k, v in sorted(vals.items())]})
         ch = dict(chs[0]) if len(chs) == 1 else {"kind": "many", "changes": chs}
+        # what changed, as the combination's bar says it: the setting's name, then old -> new
+        from .graphnode import value_words
+        from .. import texts
         bits = []
         if m is not None:
-            bits.append(_(METHOD_NAME[m]))
-        from .graphnode import value_words
-        if d.vals.get("sample_points"):
-            bits.append(value_words("sample_points", d.vals["sample_points"]))
-        if any(k in d.vals for k in ("exclude_ellipses", "exclude_brush")):
-            bits.append(_("exclusions"))
+            bits.append(f"{_('Method')} {_(METHOD_NAME.get(self._applied_value('method', q), ''))} → {_(METHOD_NAME[m])}")
+        for k, v in sorted(vals.items()):
+            if k == "sample_points":
+                bits.append(value_words(k, v) if v else _("Clear all"))
+            elif k.startswith("exclude_"):
+                if "exclusions" not in bits:
+                    bits.append(_("exclusions"))
+            else:
+                bits.append(f"{_(texts.param_label('gradient', k, 'en') or k)} "
+                            f"{self._words(self._applied_value(k, q))} → {self._words(v)}")
         short = ", ".join(bits) or _("gradient draft")
-        ch.update(what=_("Gradient draft: {what}").format(what=short), short=short)
+        ch.update(what=short, short=short)
         return ch
+
+    @staticmethod
+    def _words(v) -> str:
+        """A setting's value as the draft's line says it."""
+        from .i18n import number
+        if isinstance(v, bool):
+            return _("On") if v else _("Off")
+        if isinstance(v, float):
+            return number(v, 2)
+        return "" if v is None else str(v)
 
     def _update_cost(self):
         """What Apply computes again, asked of the model (the general confirmation's words when it has them)."""

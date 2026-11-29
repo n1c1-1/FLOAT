@@ -301,6 +301,17 @@ def test_apply_makes_the_draft_the_block_settings(ed):
     assert not ed.has_draft() and ed._applied_value("method") == "rbf"
 
 
+def test_the_draft_says_what_changed_the_way_the_combination_does(ed):
+    """"Surface degree 2 -> 3", never the internal "gradient draft"; and a cost with nothing to compute says so in the
+    words of the combination's bar."""
+    ed.set_draft({"degree": 3})
+    assert ed.draft_change()["what"] == "Surface degree 2 → 3"
+    ed.set_draft({"method": "rbf", "rbf_smooth": 0.25, "avoid_emission": False})
+    what = ed.draft_change()["what"]
+    assert what.startswith("Method Polynomial → RBF, ") and "Surface smoothing 0.50 → 0.25" in what
+    assert "gradient draft" not in what.lower()
+
+
 def test_apply_is_one_step_through_the_general_confirmation(ed):
     m = ed.s
     got = []
@@ -361,7 +372,7 @@ def test_leaving_with_a_draft_asks_and_each_answer_does_what_it_says(ed, monkeyp
     m, p = ed.s, ed.s.path
     ed.set_draft({"degree": 3})
     block, lines, _cost = ed.draft_pending()
-    assert block.startswith("Gradient") and lines and lines[0].startswith("Gradient draft")
+    assert block.startswith("Gradient") and lines and lines[0] == "Surface degree 2 → 3"
     monkeypatch.setenv(DRAFT_ANSWER_ENV, answer)
     assert settle(ed, None) == (answer != "stay")
     if answer == "stay":
