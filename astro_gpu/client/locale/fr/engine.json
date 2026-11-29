@@ -35,6 +35,7 @@
  "Colour calibration": "Calibration des couleurs",
  "Measures a few thousand isolated stars whose spectrum is known from Gaia XP and sets one factor per colour so that their colours come out right, the chosen white reference neutral: the photometric white balance of the usual colour calibrations. The colours of the camera are not mixed.": "Mesure quelques milliers d'étoiles isolées dont Gaia XP connaît le spectre et fixe un facteur par couleur pour que leurs couleurs soient justes, la référence de blanc choisie restant neutre : la balance des blancs photométrique des calibrations des couleurs habituelles. Les couleurs de l'appareil ne sont pas mélangées.",
  "sky level of the Gradient block": "niveau du ciel du bloc Gradient",
+ "fusion's background neutralisation": "neutralisation du fond de la combinaison",
  "Models the sky gradient (light pollution, the Moon, what is left of the vignetting) on the stack, right after stacking, and removes it from what the later blocks read: the colour calibration, the denoising, the star removal and the output see a flat sky. The sky's level stays.": "Modélise le gradient du ciel (pollution lumineuse, Lune, reste du vignettage) sur l'empilement, juste après l'empilement, et le retire de ce que lisent les blocs suivants : la calibration des couleurs, le débruitage, le retrait des étoiles et la sortie voient un ciel plat. Le niveau du ciel reste.",
  "Simple output": "Sortie simple",
  "Frame limit": "Limite brutes",

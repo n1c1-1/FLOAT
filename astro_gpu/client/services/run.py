@@ -1313,7 +1313,12 @@ class RunController(QObject):
         return text + " · " + _("≈ {t} left").format(t=hm(left)) if left > 30 else text
 
     def stage_title(self, stage: str) -> str:
-        """A stage of the run in plain words (``stage_title``)."""
+        """A stage of the run in plain words (``stage_title``); a recipe's combination (stage combine_recipe) by its
+        block's name, as the graph names it."""
+        if stage == "combine_recipe":
+            j = next((x for x in self.jobs if x.stage == stage), None)
+            if j is not None:
+                return self.block_title(j)
         return stage_title(self.model, stage)
 
     def block_title(self, j: JobState) -> str:
