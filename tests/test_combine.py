@@ -544,7 +544,7 @@ def test_filters_with_a_flux_calibration_in_their_headers_are_put_in_one_flux_sy
     ins[2] = {k: v for k, v in ins[2].items() if k != "flux"}                    # B without one
     out = _run(tmp_path, C.CombineRGB, C.CombineRGB.Params(inputs=ins), "fit")
     meta = json.loads((out / "drz_meta.json").read_text(encoding="utf-8"))
-    assert meta["balance"]["gains"]["B"][1] == "match" and meta["flux_calibrated"] is False
+    assert meta["balance"]["gains"]["B"][1] == "match" and "flux_calibrated" not in meta
 
 
 def test_the_image_block_reads_the_flux_calibration_of_its_header(tmp_path):

@@ -926,13 +926,14 @@ class Combination(Stage):
         ctx.save_json("drz_meta.json", {"scale": float(meta.get("drizzle_scale", 1.0)), "source": "fusion",
                                         "kind": spec["id"], "narrowband": spec["narrowband"], "width": W, "height": H,
                                         "sky_neutral": True, "channels": {r: round(t, 4) for r, t in tops.items()},
-                                        "flux_calibrated": flux_calibrated,
                                         # each balanced channel as the linear map of the channels read (``steps``),
                                         # before the weights: Post's combination layer mixes them again from it
                                         "balance": {"how": how,
                                                     "maps": {r: {"coef": c, "offset": o} for r, (c, o) in maps.items()},
                                                     "gains": {r: [float(g), why] for r, (g, why) in notes.items()},
-                                                    "noise": noise}})
+                                                    "noise": noise}} | (
+                                           # said only when so: the metadata of any other combination unchanged
+                                           {"flux_calibrated": True} if flux_calibrated else {}))
         # the reference row's plate solution: the combination is on its grid and crops nothing, so it is the same
         # solution; the files of its Astrometry stages are handed on as Align on does, the blocks after read them
         from .align_on import AlignOn
