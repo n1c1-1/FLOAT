@@ -806,7 +806,9 @@ def chain_verdict(items, root, align=None, legacy=False):
             if k == "stacking" and align is not None:
                 nodes.append(wfl.node("align_on", off=bool(align.get("off"))))
         if align is not None and src in ("image", "stretched"):
-            nodes.insert(0, wfl.node("align_on", off=bool(align.get("off"))))
+            # after the Image, or after the Crop that cuts it (the image cut, then aligned)
+            at = 1 if nodes and nodes[0]["block"] == "crop" else 0
+            nodes.insert(at, wfl.node("align_on", off=bool(align.get("off"))))
         e = wfl.graph_problem(wfl.with_output(nodes, src), src)
         if e is not None and e.template == wfl.WHY_STACK_FIRST and getattr(e, "block", "") == "output":
             # the Output is never a block on screen: the block that needs it does (as wfl.place_problem says it)

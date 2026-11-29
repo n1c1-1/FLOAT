@@ -43,6 +43,19 @@ def test_the_crop_card_places_after_an_image_and_its_zone_goes_to_the_image_stag
         == "Image holds no setting of image.zone"
 
 
+def test_a_crop_goes_on_an_image_row_aligned_on_another_before_its_align_on():
+    """The tester's row with an Align on: the Crop was refused ("one Crop per workflow", then "Crop comes right after
+    the Image"), the Align on holding the place after the Image. The image is cut, then aligned."""
+    doc = Doc.from_template("several_images")
+    r0, r1 = doc.project.rows[0], doc.project.rows[1]
+    ok(doc, "set_align", row=r1.id, ref=r0.id)
+    ok(doc, "add_block", kind="crop", at={"type": "insert", "row": r1.id, "after": r1.blocks[0]})
+    p, _c = compiled(doc)
+    w = next(w for w in p.workflows if w.name == r1.name)
+    assert [n["block"] for n in w.blocks] == ["crop", "align_on", "output"]
+    engine_ok(doc)
+
+
 def _fits(path, crpix=(40.5, 30.5), shape=(60, 80)):
     from astropy.io import fits
     from astropy.wcs import WCS

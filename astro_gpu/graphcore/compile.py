@@ -279,6 +279,8 @@ def compile_into(g, p) -> Compiled:
             nodes.append(wfl.node(blk.kind, blk.method, blk.off, engine(b), blk.fork))
             if blk.kind == "stacking" and holder is not None:
                 nodes.append(_align_node(g, holder, by_wid, names))
+            if blk.kind == "crop" and len(nodes) >= 2 and nodes[-2]["block"] == "align_on" and kind != "frames":
+                nodes[-2], nodes[-1] = nodes[-1], nodes[-2]     # a Crop after an Image: the image cut, then aligned
         rec = f.rec
         if rec.legacy:
             blocks, options, end = None, copy.deepcopy(rec.legacy["options"]), rec.legacy.get("end")
