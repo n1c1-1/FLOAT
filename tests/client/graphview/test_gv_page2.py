@@ -88,6 +88,17 @@ def test_s24_palette_greys_a_card_and_says_why_on_hover(B):
     n = B.steps()
     B.g.double_click_palette("deconv")                               # a greyed card double-clicked: its reason
     assert B.steps() == n and "half-stacks" in B.toast()
+    # a greyed card dragged: its reason too, never a gesture without a word (the tester's Crop on an Image row)
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QMouseEvent
+    said = []
+    pal.bridge.toast.connect(said.append)
+    card.mousePressEvent(QMouseEvent(QEvent.MouseButtonPress, QPointF(5, 5), QPointF(5, 5), Qt.LeftButton,
+                                     Qt.LeftButton, Qt.NoModifier))
+    card.mouseMoveEvent(QMouseEvent(QEvent.MouseMove, QPointF(60, 5), QPointF(60, 5), Qt.NoButton, Qt.LeftButton,
+                                    Qt.NoModifier))
+    pal.bridge.toast.disconnect(said.append)
+    assert B.steps() == n and len(said) == 1 and "half-stacks" in said[0]
 
 
 # ======================================================================================================= composition

@@ -184,11 +184,15 @@ class Card(QFrame):
         self._press = e.position().toPoint()
 
     def mouseMoveEvent(self, e):                                      # noqa: N802
-        if self._press is None or not (e.buttons() & Qt.LeftButton) or not self.enabled:
+        if self._press is None or not (e.buttons() & Qt.LeftButton):
             return
         if (e.position().toPoint() - self._press).manhattanLength() < QApplication.startDragDistance():
             return
         self._press = None
+        if not self.enabled:                     # a greyed card dragged: why it goes nowhere, said as a double-click
+            if self.reason:                      # says it (never a silent gesture)
+                self.palette.bridge.toast.emit(_capital(self.reason))
+            return
         self.drag()
 
     def drag(self):
