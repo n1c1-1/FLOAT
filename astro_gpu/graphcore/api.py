@@ -153,9 +153,11 @@ def wire_tip(project, w, tr=None):
 
 
 def row_badge(project, r, tr=None):
-    """Under a stack's name: "reference" | "on the grid of “SII”" | "grid to choose" | "Align on off" | ""."""
+    """Under a stack's name, or a workflow from an image (aligned as a stack is): "reference" | "on the grid of
+    “SII”" | "grid to choose" | "Align on off" | ""."""
     row = next((x for x in project.rows if x.id == r), None)
-    if row is None or not row.nights:
+    if row is None or not (row.nights or (not row.fork and row.blocks and row.blocks[0] in project.blocks
+                                          and project.blocks[row.blocks[0]].kind == "image")):
         return ""
     a = row.align
     if a:

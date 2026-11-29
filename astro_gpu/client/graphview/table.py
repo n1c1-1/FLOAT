@@ -381,10 +381,15 @@ class Grid(Gestures, Painting, QAbstractScrollArea):
                 cells.append(Cell(("variant", v["id"]), "variant", xsess, y, wv, VAR))
                 lines.append({"kind": "variant", "y": y, "h": VAR, "rid": pl["id"], "vid": v["id"]})
                 y += VAR
+        x0 = xs["stack"][0]
+        for im in mp.images():                   # a workflow from an image: one line, its file and its grid
+            cells.append(Cell(("image_row", im["id"]), "image_row", x0, y, xs["stk"][0] + xs["stk"][1] - x0, VAR))
+            lines.append({"kind": "image_row", "y": y, "h": VAR, "rid": im["id"]})
+            y += VAR
         if not stacks:
-            h = max(self.body_h(), 120)
-            cells.append(Cell(("body",), "body", 0, 0, W, h - GHOST - 4))
-            y = h - GHOST - 4
+            h = max(self.body_h() - y, 120)
+            cells.append(Cell(("body",), "body", 0, y, W, h - GHOST - 4))
+            y += h - GHOST - 4
         cells.append(Cell(("ghost_p",), "ghost_p", 0, y, W, GHOST))
         lines.append({"kind": "ghost_p", "y": y, "h": GHOST})
         y += GHOST
@@ -1157,6 +1162,8 @@ class Table(QWidget):
         if ident[0] == "variant":
             return next((v["block"] for pl in g.model.stacks() for v in g.model.variants(pl["id"])
                          if v["id"] == ident[1]), None)
+        if ident[0] == "image_row":
+            return next((im["block"] for im in g.model.images() if im["id"] == ident[1]), None)
         c = g.cell(ident)
         if c is not None and ident[0] in ("cal", "setting"):
             return g.block_of(c)

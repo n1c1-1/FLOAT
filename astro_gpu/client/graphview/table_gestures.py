@@ -118,7 +118,7 @@ class Gestures:
         if c.kind in ("ghost_p", "body"):
             self.add_stack()
             return
-        if c.kind == "variant":
+        if c.kind in ("variant", "image_row"):
             self.sel = {c.id}
             self.toolbar_changed.emit()
             self.viewport().update()
@@ -194,6 +194,9 @@ class Gestures:
         if c.kind in GHOST_TIP:
             return _(GHOST_TIP[c.kind])
         mp = self.model
+        if c.kind == "image_row":
+            return _("A workflow from an image file: its file and its Align on are chosen in the graph and its "
+                     "panel")
         if c.kind == "box" and not c.id[1].startswith(FOLDED):
             owner, kind = c.id[1], c.id[2]
             b = mp.box(owner, kind)

@@ -9,6 +9,7 @@ are not shown.
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 
 from ...graphcore.model import FILE_KINDS
@@ -214,6 +215,24 @@ class TableModel:
                                          for s, c in r.nights]})
             return out
         return self._memo(("stacks",), f)
+
+    def images(self):
+        """The workflows from an image file (an Image block heads them), in rows order: [{"id", "name", "text",
+        "block"}]: its file and its grid. Read only: its file and its Align on are chosen in the graph and its panel."""
+        def f():
+            out = []
+            for r in self.p.rows:
+                if r.nights or r.fork or not r.blocks or self.p.blocks[r.blocks[0]].kind != "image":
+                    continue
+                b = r.blocks[0]
+                path = str((self.p.blocks[b].source or {}).get("path") or "")
+                parts = [os.path.basename(path) if path else _("no file yet")]
+                badge = self.doc.row_badge(r.id)
+                if badge:
+                    parts.append(badge)
+                out.append({"id": r.id, "name": r.name, "text": " · ".join(parts), "block": b})
+            return out
+        return self._memo(("images",), f)
 
     def variants(self, rid):
         """Variants of stack `rid` (rows without sessions that fork from it, directly or through another variant), in
