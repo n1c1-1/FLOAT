@@ -31,7 +31,7 @@ def test_an_error_while_the_crash_box_is_open_is_written_without_another_box(tmp
     """The box is modal: an error repeated by a timer while it is open was shown in another box over it, and again."""
     import os
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtWidgets import QApplication, QDialog, QPlainTextEdit
     QApplication.instance() or QApplication([])
     monkeypatch.setenv("ASTRO_GPU_SETTINGS", str(tmp_path / "settings.json"))
     prefs.load()
@@ -39,13 +39,17 @@ def test_an_error_while_the_crash_box_is_open_is_written_without_another_box(tmp
 
     def exec_(box):
         boxes.append(box)
+        if len(boxes) == 1:                                  # resizable, the whole traceback in a scrolling text
+            ed = box.findChild(QPlainTextEdit)
+            assert ed is not None and "RuntimeError: first" in ed.toPlainText() and ed.isReadOnly()
+            assert not box.maximumSize().isEmpty() and box.maximumWidth() > 5000
         if len(boxes) < 5:                                   # an error raised while the box is open
             try:
                 raise ValueError(f"again {len(boxes)}")
             except ValueError:
                 appmod.show_error(*sys.exc_info())
         return 0
-    monkeypatch.setattr(QMessageBox, "exec", exec_)
+    monkeypatch.setattr(QDialog, "exec", exec_)
     try:
         raise RuntimeError("first")
     except RuntimeError:
