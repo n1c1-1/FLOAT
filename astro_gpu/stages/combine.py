@@ -1072,7 +1072,7 @@ class Combination(Stage):
         ports = recipes.roles(spec)
         return {"roles": list(roles), "matrix": [[float(v) * w[k] for k, v in enumerate(row)] for row in mat],
                 "adjust": {r: dict(a) for r, a in (getattr(p, "stretches", None) or {}).items() if r in roles},
-                "inputs": [{"role": i["role"], "dir": str(i["dir"]), "image": i.get("image", "output"),
+                "inputs": [{"role": i["role"], "dir": str(i.get("dir", "")), "image": i.get("image", "output"),
                             "channel": i.get("channel", recipes.default_channel(spec, i["role"]))}
                            for i in inputs if i["role"] in ports]}
 

@@ -162,6 +162,17 @@ class MixRendering:
         """The statistics of the mix at ``root`` (render/simple.image_stats), measured once on the whole canvas at the
         measure level (``_stats_at``): the same for every level and region rendered."""
         node = pe.mix_at(lay, root)
+        if self._per_filter(lay, root):
+            # each filter's own statistics: its plane's, whatever the hues and intensities (a draft keeps the exact ones)
+            at = pe.stats_level(canvas.W, canvas.H)
+            key = (root, "per filter", self._struct(node), canvas.W, canvas.H, canvas.origin, at)
+            hit = self._fstats.get(key)
+            if hit is None:
+                from ..render.simple import FLOOR_BOX, filter_stats
+                W, H = canvas.size(at)
+                lin, valid = self._leaf_lin(lay, root, at, (0, 0, W, H), canvas)
+                hit = self._fstats[key] = {"filters": filter_stats(lin, valid, FLOOR_BOX / 2 ** at)}
+            return hit
         at = self._stats_at(canvas, draft, level)
         key = (root, pe.nest_core(node), self._struct(node), canvas.W, canvas.H, canvas.origin, at)
         hit = self._fstats.get(key)
@@ -171,11 +182,9 @@ class MixRendering:
             lin, valid = self._leaf_lin(lay, root, at, (0, 0, W, H), canvas)
             x = self._lin_mix(lay, root, lin)
             hit = image_stats(x, valid if valid.any() else np.ones_like(valid))
-            from ..render.simple import FLOOR_BOX, filter_stats, sky_floor
+            from ..render.simple import FLOOR_BOX, sky_floor
             L = 0.2126 * x[0] + 0.7152 * x[1] + 0.0722 * x[2]       # the darkest sky, for the Black point setting
             hit["lum"]["floor"] = sky_floor(L, valid if valid.any() else np.ones_like(valid), FLOOR_BOX / 2 ** at)
-            if self._per_filter(lay, root):                         # each filter's own, for its own curve
-                hit["filters"] = filter_stats(lin, valid, FLOOR_BOX / 2 ** at)
             self._fstats[key] = hit
             while len(self._fstats) > 16:
                 self._fstats.pop(next(iter(self._fstats)))

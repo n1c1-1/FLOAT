@@ -23,11 +23,14 @@ settings: kept on the block, outside its result's key, so Apply computes nothing
 when it is made and by its Graph settings command, never live. The editor reads and writes the block alone: it never
 reads Post's layers or versions, and its preview is the block alone.
 
-The editor, from the top: the draft bar; Palette, starting hues in one click (only the palettes the recipe's filters
-fit); one card per filter, in the recipe's order: its thumbnail (balanced, stretched; a click shows that filter alone
-in the image), Hue (a rail of the colours, a swatch, the degrees), Intensity (the weight after the balance, 1 = as
-balanced), an eye that takes the filter out of the preview's mix (the view only, never applied), and the gain the
-balance measured and why; Balance, On sky or On signal. The combination of the stars alone has only its Stars setting
+The editor, from the top: the draft bar; Colours, Measured (one stretch of the mix) or Per filter (each filter
+stretched on its own, then mixed: stages/combine.py, Colours; Per filter greyed, its reason on hover, for a recipe
+composed as lightness and colour); Palette, starting hues in one click (only the palettes the recipe's filters fit);
+one card per filter, in the recipe's order: its thumbnail (balanced, stretched; a click shows that filter alone in the
+image), Hue (a rail of the colours, a swatch, the degrees), Intensity (the weight after the balance, 1 = as balanced;
+Per filter: after the filter's stretch), Black and Stretch (the filter's own curve, Per filter only: greyed in
+Measured, the reason on hover), an eye that takes the filter out of the preview's mix (the view only, never applied),
+and the gain the balance measured and why; Balance, On sky or On signal. The combination of the stars alone has only its Stars setting
 (Neutral, Palette). The gains of a preview are the reduced copy's: when the draft keeps the balance, the applied run's
 are shown (its drz_meta.json), the copy's said in the tooltip when they differ.
 """
@@ -90,10 +93,21 @@ def intensity_u(w: float) -> float:
     return min(1.0, max(0.0, math.log(max(w, INTENSITY_LOW) / INTENSITY_LOW) / math.log(INTENSITY_MAX / INTENSITY_LOW)))
 
 
+def stretch_at(u: float) -> float:
+    """A filter's Stretch at a place of its rail (``u`` 0 to 1): even by ratio, 1 at the middle, to the hundredth."""
+    return round(STRETCH_LOW * (STRETCH_HIGH / STRETCH_LOW) ** min(max(float(u), 0.0), 1.0), 2)
+
+
+def stretch_u(k: float) -> float:
+    """The place of a Stretch on its rail (``stretch_at``'s inverse)."""
+    k = min(max(float(k), STRETCH_LOW), STRETCH_HIGH)
+    return math.log(k / STRETCH_LOW) / math.log(STRETCH_HIGH / STRETCH_LOW)
+
+
 #: the starting palettes: (key, name, the filters they colour, {filter: hue}); a palette is offered when the recipe's
-#: hued filters are exactly its own. Hubble: the S-H-O hues measured on the Hubble teams' images (stages/combine.py,
+#: hued filters are exactly its own. S-H-O: the hues measured on the Hubble teams' images (stages/combine.py,
 #: HUBBLE_HUES, the S-H-O recipe's defaults); H-O-O: H-alpha red, O III cyan.
-PALETTES = (("hubble", "Hubble (S-H-O)", ("SII", "Ha", "OIII"), None),
+PALETTES = (("hubble", "S-H-O", ("SII", "Ha", "OIII"), None),
             ("hoo", "H-O-O", ("Ha", "OIII"), {"Ha": 0.0, "OIII": 180.0}))
 BALANCES = ("sky", "signal")
 #: the balance is the combination's one setting its run measures: what its change asks
@@ -103,6 +117,25 @@ BALANCE_LINE = {"signal": "Each filter's nebula fitted onto the H-alpha's, never
                 "sky": "Each filter's sky brought to the H-alpha's (its median and its spread), whatever its signal."}
 STARS = ("neutral", "palette")
 STARS_NAME = {"neutral": "Neutral", "palette": "Palette"}
+#: how the combination's colours are made on the screen (stages/combine.COLOURS, its two choices)
+COLOURS = ("mix", "per_filter")
+COLOURS_NAME = {"mix": "Measured", "per_filter": "Per filter"}
+COLOURS_LINE = {"mix": "One stretch of the mix: the colours of the linear mix kept.",
+                "per_filter": "Each filter stretched on its own, then given its hue."}
+COLOURS_TIP = {"mix": "One colour-preserving stretch of the mix (Lupton et al. 2004): the colours on the screen are the "
+                      "ratios of the linear mix. For red, green and blue filters, whose balance is the Color block's.",
+               "per_filter": "Each filter stretched on its own before the mix (Rector et al. 2007): a strong line no "
+                             "longer drowns the continuum. The colours are the filters' curves and hues: a Color block "
+                             "after it does nothing."}
+#: why a recipe's colours cannot be made per filter (stages/combine.per_filter_problem)
+COLOURS_WHY = {"lightness": "This recipe takes its lightness from one filter and its colour from the others: there is "
+                            "no mix of filters to stretch apart"}
+#: why a filter's own curve is greyed
+CURVE_WHY = "Only with Colours Per filter: in Measured one stretch acts on the whole mix"
+#: a filter's own curve (render/simple.filter_curve): Black 0 to 1; Stretch even by ratio from STRETCH_LOW to
+#: STRETCH_HIGH, 1 at the middle of its rail
+BLACK_POSITIONS = 100
+STRETCH_LOW, STRETCH_HIGH, STRETCH_POSITIONS = 0.25, 4.0, 1000
 STARS_LINE = {"neutral": "White stars: the filters' plain mean, no hue.",
               "palette": "The stars through the filters' hues, coloured like the nebula."}
 #: why a filter has its gain (the balance's notes, stages/combine.Combination.steps)
@@ -308,6 +341,34 @@ def mixed(small: dict, bal: dict, stage: str, spec: dict, p, off=(), solo=None) 
                               small["valid"])
 
 
+def filters_render(chans: dict[str, np.ndarray], valid: np.ndarray, mix: dict, k: int = 1, on=None) -> np.ndarray:
+    """(3, h, w) in 0-1: a combination whose colours are per filter as its Output shows it (render/simple.per_filter,
+    the block's render, at its default settings), on its balanced filters (``chans``, before their weights) reduced by
+    ``k``; ``mix``: what it mixes (stages/combine.Combination.mix_of); ``on``: the filters in the mix (the eyes)."""
+    import torch
+
+    from ..render.simple import FLOOR_BOX, SimpleRenderEngine, SimpleSettings, filter_stats, per_filter
+    roles = list(mix["roles"])
+    planes = np.stack([np.asarray(chans[r], np.float32) for r in roles])
+    v = np.asarray(valid, bool)
+    st = filter_stats(planes, v, FLOOR_BOX / max(1, int(k)))
+    s = SimpleSettings()
+    y = per_filter(torch.from_numpy(planes), st, mix["matrix"], s, mix.get("adjust"), roles,
+                   None if on is None else [r in on for r in roles])
+    return (SimpleRenderEngine.finish(y, s).numpy() * v[None]).astype(np.float32)
+
+
+def preview(small: dict, bal: dict, stage: str, spec: dict, p, off=(), solo=None) -> np.ndarray:
+    """(3, h, w) in 0-1: the preview of the block with its settings ``p``, as its Output shows it: Measured, the
+    stage's mix (``mixed``) through ``output_render``; Per filter, its balanced filters through ``filters_render``."""
+    from ..stages.combine import PER_FILTER, colours_of
+    if colours_of(p, spec) != PER_FILTER:
+        return output_render(mixed(small, bal, stage, spec, p, off, solo))
+    mix = stage_class(stage)().mix_of(p, spec, small["inputs"])
+    on = {r for r in mix["roles"] if r not in off and (solo is None or r == solo)}
+    return filters_render(bal["chans"], small["valid"], mix, small.get("k") or 1, on)
+
+
 def output_render(rgb: np.ndarray) -> np.ndarray:
     """(3, h, w) in 0-1: a combination's image as its Output shows it, the block alone: render_simple keeps a
     combination's sky at 0 (``sky_neutral``), measures its stretch's statistics on the covered pixels (``image_stats``)
@@ -343,8 +404,17 @@ def applied_small(result_dir: str, k: int) -> dict | None:
     arr = np.load(d / "drz_full.npy", mmap_mode="r")
     if k is None:                                       # the inputs not read: the same rule on the result's size
         k = max(1, int(math.ceil(math.sqrt(arr.shape[-2] * arr.shape[-1] / PREVIEW_PIXELS))))
-    rgb = np.stack([reduce_mean(arr[c], k) for c in range(3)])
     meta = json.loads((d / "drz_meta.json").read_text(encoding="utf-8")) if (d / "drz_meta.json").is_file() else {}
+    if meta.get("colours") == "per_filter":             # its filters, as its Output renders them
+        from ..stages.combine import run_filters
+        try:
+            roles, planes, valid = run_filters(d)
+        except (KeyError, OSError, ValueError):
+            return None
+        chans = {r: reduce_mean(planes[i], k) for i, r in enumerate(roles)}
+        v = reduce_mean(valid.astype(np.float32), k) > 0.999
+        return {"img": filters_render(chans, v, meta["mix"], k), "tops": meta.get("channels") or {}}
+    rgb = np.stack([reduce_mean(arr[c], k) for c in range(3)])
     return {"img": output_render(rgb), "tops": meta.get("channels") or {}}
 
 
@@ -500,7 +570,9 @@ class CombineEditor(DraftEditor):
     def norm(self, key: str, value):
         if key == "weights":
             return norm_weights(value)
-        return value if key in ("balance", "stars") else round(float(value), 2)
+        if key == "stretches":
+            return norm_stretches(value)
+        return value if key in ("balance", "stars", "colours") else round(float(value), 2)
 
     # ------------------------------------------------------------ the draft
     def weight(self, role: str) -> float:
@@ -521,6 +593,39 @@ class CombineEditor(DraftEditor):
             return False
         names = hue_params(self._spec())
         return self.set_draft({names[r]: h for r, h in hues.items()})
+
+    def colours_now(self) -> str:
+        """How the draft's colours are made ("mix" or "per_filter": the setting Colours, "auto" the recipe's rule)."""
+        from ..stages.combine import colours_of
+        return colours_of(type("P", (), {"colours": self.value("colours") or "auto"})(), self._spec() or {})
+
+    def colours_problem(self) -> str:
+        """Why Per filter is greyed ("" when it is offered): stages/combine.per_filter_problem."""
+        from ..stages.combine import per_filter_problem
+        return per_filter_problem(self._spec() or {})
+
+    def set_colours(self, key: str) -> bool:
+        """Colours: Measured ("mix") or Per filter; the recipe's own rule kept as "auto" when it gives the same."""
+        from ..stages.combine import AUTO, colours_of
+        if key == "per_filter" and self.colours_problem():
+            return False
+        rule = colours_of(None, self._spec() or {})
+        return self.set_draft({"colours": AUTO if key == rule else key})
+
+    def curve(self, role: str) -> tuple[float, float]:
+        """(Black, Stretch) of a filter's own curve (Colours: Per filter)."""
+        from ..render.simple import FILTER_BLACK, FILTER_STRETCH
+        a = (self.value("stretches") or {}).get(role) or {}
+        return float(a.get("black", FILTER_BLACK)), float(a.get("stretch", FILTER_STRETCH))
+
+    def set_curve(self, role: str, black: float | None = None, stretch: float | None = None,
+                  undo: bool = True) -> bool:
+        """A filter's own Black or Stretch (Colours: Per filter)."""
+        b, k = self.curve(role)
+        st = copy.deepcopy(self.value("stretches") or {})
+        st[role] = {"black": round(float(b if black is None else black), 2),
+                    "stretch": round(float(k if stretch is None else stretch), 2)}
+        return self.set_draft({"stretches": norm_stretches(st)}, undo)
 
     def palettes(self) -> list[tuple[str, str]]:
         """(key, name) of the palettes the recipe's hued filters fit."""
@@ -558,6 +663,20 @@ class CombineEditor(DraftEditor):
                 out.append((k, _("Balance"), f"{_(BALANCE_NAME.get(ap.get(k), ''))} → {_(BALANCE_NAME.get(v, v))}"))
             elif k == "stars":
                 out.append((k, _("Stars"), f"{_(STARS_NAME.get(ap.get(k), ''))} → {_(STARS_NAME.get(v, v))}"))
+            elif k == "colours":
+                from ..stages.combine import colours_of
+                spec = self._spec(q) or {}
+                a, b = (colours_of(type("P", (), {"colours": x or "auto"})(), spec) for x in (ap.get(k), v))
+                out.append((k, _("Colours"), f"{_(COLOURS_NAME.get(a, a))} → {_(COLOURS_NAME.get(b, b))}"))
+            elif k == "stretches":
+                was = ap.get("stretches") or {}
+                for r in sorted(set(v) | set(was)):
+                    for part, word, dflt in (("black", "{filter} black", 0.0), ("stretch", "{filter} stretch", 1.0)):
+                        a = float((was.get(r) or {}).get(part, dflt))
+                        b = float((v.get(r) or {}).get(part, dflt))
+                        if abs(a - b) > 1e-6:
+                            out.append((f"stretches.{r}.{part}", _(word).format(filter=_port(r)),
+                                        f"{number(a, 2)} → {number(b, 2)}"))
         return out
 
     def draft_change(self, pid: int | None = None) -> dict | None:
@@ -680,6 +799,12 @@ class CombineEditor(DraftEditor):
                 cv.addWidget(c)
                 u["stars_" + key] = c
             return
+        cv.addWidget(label(_("Colours"), "h2"))
+        for key in COLOURS:
+            c = _choice_card(_(COLOURS_NAME[key]), _(COLOURS_LINE[key]), _(COLOURS_TIP[key]))
+            c.clicked.connect(lambda k=key: self.set_colours(k))
+            cv.addWidget(c)
+            u["colours_" + key] = c
         if hue_params(self._spec()):
             cv.addWidget(label(_("Palette"), "h2"))
             pal = QComboBox()
@@ -744,7 +869,7 @@ class CombineEditor(DraftEditor):
         eye.toggled.connect(lambda on, r=role: self.set_eye(r, on))
         head.addWidget(eye)
         col.addLayout(head)
-        lw = max(label(_("Hue")).sizeHint().width(), label(_("Intensity")).sizeHint().width()) + 4
+        lw = max(label(_(t)).sizeHint().width() for t in ("Hue", "Intensity", "Black", "Stretch")) + 4
         if name is not None:
             q = (spec.get("parameters") or {}).get(name, {})
             row = QHBoxLayout()
@@ -793,6 +918,36 @@ class CombineEditor(DraftEditor):
         iv.setMinimumWidth(iv.fontMetrics().horizontalAdvance("3.00") + 2)
         row.addWidget(iv)
         col.addLayout(row)
+        for key, name, n, tip in (
+                ("black", "Black", BLACK_POSITIONS,
+                 "The filter's black point raised, from just under its sky (0) to where its darkest sky shows dark "
+                 "(1): its faint tones and its sky darker, the other filters as they are."),
+                ("stretch", "Stretch", STRETCH_POSITIONS,
+                 "How strongly the filter is stretched: its sky's level as a multiple of the Sky setting (1: at it). "
+                 "Above 1 its faint structures come up, below they go down.")):
+            row = QHBoxLayout()
+            row.setSpacing(6)
+            nl = label(_(name), "dim")
+            nl.setFixedWidth(lw)
+            row.addWidget(nl)
+            sl = QSlider(Qt.Horizontal)
+            sl.setObjectName(key)
+            sl.setRange(0, n)
+            sl.setProperty("tip", _(tip) + "\n" + _("Shift while dragging: ten times finer · arrow keys: one step"))
+            if key == "black":
+                self._wire_slider(sl, lambda i, r=role, **k: self.set_curve(r, black=i / BLACK_POSITIONS, **k))
+                DoubleClickDefault(sl, lambda r=role: self.set_curve(r, black=0.0))
+            else:
+                self._wire_slider(sl, lambda i, r=role, **k: self.set_curve(r, stretch=stretch_at(
+                    i / STRETCH_POSITIONS), **k))
+                DoubleClickDefault(sl, lambda r=role: self.set_curve(r, stretch=1.0))
+            FineDrag(sl)
+            row.addWidget(sl, 1)
+            vl = label("", "small")
+            vl.setMinimumWidth(vl.fontMetrics().horizontalAdvance("3.00") + 2)
+            row.addWidget(vl)
+            col.addLayout(row)
+            u[f"{key}_{role}"], u[f"{key}v_{role}"], u[f"{key}l_{role}"] = sl, vl, nl
         gain = label("", "small")
         gain.setStyleSheet("color: #8b95a5;")
         col.addWidget(gain)
@@ -871,6 +1026,27 @@ class CombineEditor(DraftEditor):
                                                                   Qt.SmoothTransformation)
                     u[f"thumb_{role}"].setPixmap(pm)
                 u[f"thumb_{role}"].setStyleSheet("border: 2px solid #5ea1ff;" if self.solo == role else "")
+        per = self.colours_now() == "per_filter"
+        why = self.colours_problem()
+        for key in COLOURS:
+            c = u.get("colours_" + key)
+            if c is not None:
+                _lit(c, self.colours_now() == key)
+                off = key == "per_filter" and bool(why)
+                c.setEnabled(not off)
+                c.setToolTip(_(COLOURS_WHY.get(why, why)) if off else _(COLOURS_TIP[key]))
+        for role in self.roles():
+            b, k = self.curve(role)
+            for key, v, pos in (("black", b, int(round(b * BLACK_POSITIONS))),
+                                ("stretch", k, int(round(stretch_u(k) * STRETCH_POSITIONS)))):
+                sl = u.get(f"{key}_{role}")
+                if sl is None:
+                    continue
+                sl.setValue(pos)
+                u[f"{key}v_{role}"].setText(number(v, 2))
+                for w in (sl, u[f"{key}v_{role}"], u[f"{key}l_{role}"]):
+                    w.setEnabled(per)
+                    w.setToolTip(sl.property("tip") if per else _(CURVE_WHY))
         bal = self.value("balance")
         for key in BALANCES:
             if "balance_" + key in u:
@@ -962,8 +1138,7 @@ class CombineEditor(DraftEditor):
                 b = run_balance(sm, req["stage"], req["spec"], req["balance"], result_dir)
                 out["bal"] = b
             p = params_of(cls, req["spec"], req["stored"], req["values"])
-            rgb = mixed(sm, b, req["stage"], req["spec"], p, req["off"], req["solo"])
-            out["result"] = output_render(rgb)
+            out["result"] = preview(sm, b, req["stage"], req["spec"], p, req["off"], req["solo"])
             out["ms"] = 1000 * (time.perf_counter() - t0)
         except Exception as e:  # noqa: BLE001 - said over the image, the editor goes on
             out["error"] = str(e)
@@ -975,8 +1150,7 @@ class CombineEditor(DraftEditor):
                     sm, req["stage"], req["spec"], req["applied_balance"], result_dir)
                 pa = params_of(cls, req["spec"], req["stored"], req["applied"])
                 out["applied"] = {"pid": req["pid"], "key": req["result"], "tops": {},
-                                  "img": output_render(mixed(sm, ab, req["stage"], req["spec"], pa, req["off"],
-                                                             req["solo"]))}
+                                  "img": preview(sm, ab, req["stage"], req["spec"], pa, req["off"], req["solo"])}
             except Exception:  # noqa: BLE001 - not made: Applied greyed
                 pass
         elif req["want_applied"]:        # the block's own result: shown even when its inputs cannot be read now

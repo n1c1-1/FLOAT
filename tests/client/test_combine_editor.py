@@ -191,13 +191,18 @@ def wait(e, timeout=30.0):
 
 
 def expected(e, ch, off=(), solo=None):
-    """The preview as the stage's own functions make it on the same reduced filters."""
+    """The preview as the stage's own functions make it on the same reduced filters: Measured, the stage's mix through
+    the Output's render; Per filter (the S-H-O's default), the filters through the Output's per-filter render."""
     sm = small_of(ch)
     spec = e._spec()
     cls = ce.stage_class(e._stage())
     p = ce.params_of(cls, spec, e._stored(), e.values())
     bal = ce.balance(sm, e._stage(), spec, e._balance_used())
-    return ce.output_render(ce.mixed(sm, bal, e._stage(), spec, p, off, solo))
+    if C.colours_of(p, spec) == "mix":
+        return ce.output_render(ce.mixed(sm, bal, e._stage(), spec, p, off, solo))
+    mix = cls().mix_of(p, spec, sm["inputs"])
+    on = {r for r in mix["roles"] if r not in off and (solo is None or r == solo)}
+    return ce.filters_render(bal["chans"], sm["valid"], mix, sm["k"], on)
 
 
 # ---------------------------------------------------------------------------------------------- the stage's own result
@@ -244,7 +249,7 @@ def test_the_block_shows_the_draft_bar_its_palette_cards_and_balance(ed):
     u = ed._ui
     assert isinstance(u["bar"], DraftBar) and not u["bar"].isVisibleTo(ed.page)      # there with a draft only
     assert u["bar"].b_apply.text() == "Apply" and not u["apply"].isEnabled()
-    assert [u["palette"].itemText(i) for i in range(u["palette"].count())] == ["Hubble (S-H-O)", "Custom"]
+    assert [u["palette"].itemText(i) for i in range(u["palette"].count())] == ["S-H-O", "Custom"]
     assert u["palette"].currentData() == "hubble"
     for r in SHO:
         assert f"hue_{r}" in u and f"int_{r}" in u and f"eye_{r}" in u and f"thumb_{r}" in u
@@ -762,3 +767,71 @@ def test_the_preview_is_the_block_alone_whatever_post_holds(ed):
     ed.set_hue("OIII", 190.0)
     wait(ed)
     assert not asked
+
+
+# ---------------------------------------------------------------------------------------------- the colours
+def test_colours_per_filter_by_default_for_narrow_band_and_measured_on_a_click(ed):
+    """Colours: the S-H-O's default is Per filter (its card lit); Measured on a click, its preview the stage's mix
+    through the Output's render; Per filter again is the recipe's own rule ("auto"): no draft left."""
+    u = ed._ui
+    assert u["colours_per_filter"].property("on") is True and u["colours_mix"].property("on") is False
+    assert ed.colours_now() == "per_filter"
+    u["colours_mix"].clicked.emit()
+    assert ed.value("colours") == "mix" and ed.has_draft()
+    assert any(k == "colours" for k, _n, _c in ed.parts())
+    wait(ed)
+    assert u["colours_mix"].property("on") is True
+    assert float(np.abs(ed.result - expected(ed, filters())).max()) < 1e-5
+    measured = ed.result
+    u["colours_per_filter"].clicked.emit()
+    assert ed.value("colours") == "auto" and not ed.has_draft()
+    wait(ed)
+    assert float(np.abs(ed.result - measured).max()) > 0.02
+
+
+def test_each_filter_s_black_and_stretch_act_per_filter_and_are_greyed_in_measured(ed):
+    u = ed._ui
+    for r in SHO:
+        assert u[f"black_{r}"].isEnabled() and u[f"stretch_{r}"].isEnabled()
+    before = ed.result
+    assert ed.set_curve("OIII", stretch=2.0)
+    assert ed.value("stretches") == {"OIII": {"black": 0.0, "stretch": 2.0}}
+    assert [(n, c) for _k, n, c in ed.parts()] == [("O III stretch", "1.00 → 2.00")]
+    wait(ed)
+    assert float(np.abs(ed.result - expected(ed, filters())).max()) < 1e-5
+    assert float(np.abs(ed.result - before).max()) > 0.02                       # the O III's faint tones come up
+    assert u["stretchv_OIII"].text() == "2.00"
+    assert ed.set_curve("SII", black=0.5)
+    wait(ed)
+    assert float(np.abs(ed.result - expected(ed, filters())).max()) < 1e-5
+    ed.set_colours("mix")
+    for r in SHO:                                        # Measured: greyed, the reason on hover
+        assert not u[f"black_{r}"].isEnabled() and not u[f"stretch_{r}"].isEnabled()
+        assert "Per filter" in u[f"stretch_{r}"].toolTip()
+
+
+def test_per_filter_is_greyed_with_its_reason_for_a_recipe_composed_as_lightness_and_colour(qapp, monkeypatch):
+    monkeypatch.setattr(C, "per_filter_problem", lambda spec: "lightness")
+    e, t, _ch = make(monkeypatch, qapp)
+    assert e.center(t, Node(), t.s.path)
+    wait(e)
+    u = e._ui
+    assert not u["colours_per_filter"].isEnabled() and "no mix of filters" in u["colours_per_filter"].toolTip()
+    assert not e.set_colours("per_filter") and not e.has_draft()
+
+
+def test_the_colours_words_are_in_french(qapp, monkeypatch):
+    from astro_gpu.client import i18n
+    i18n.set_language("fr")
+    try:
+        e, t, _ch = make(monkeypatch, qapp)
+        assert e.center(t, Node(), t.s.path)
+        wait(e)
+        from PySide6.QtWidgets import QLabel
+        texts = {x.text() for x in e.page.findChildren(QLabel) if x.text()}
+        for fr in ("Couleurs", "Mesurées", "Par filtre", "Noir", "Étirement"):
+            assert any(fr in x for x in texts), (fr, sorted(texts))
+        e.set_curve("Ha", stretch=1.5)
+        assert ("Étirement Hα", "1,00 → 1,50") in [(n, c) for _k, n, c in e.parts()]
+    finally:
+        i18n.set_language("en")

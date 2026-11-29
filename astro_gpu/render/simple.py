@@ -429,18 +429,20 @@ def per_filter_end(y: torch.Tensor, offset, sky: float, s) -> torch.Tensor:
 
 
 def per_filter(planes: torch.Tensor, fstats: list[dict], mat, s, adjust: dict | None = None,
-               roles=None) -> torch.Tensor:
+               roles=None, on=None) -> torch.Tensor:
     """(3, h, w): a combination's picture with its colours made per filter (module docstring), before ``finish``:
     each filter (``planes`` (n, h, w), balanced, linear) through its own curve (``stretch_filters``), the stretched
     filters mixed by ``mat`` (rows R, G, B, a column per filter, the intensities in), the sky one grey
-    (``per_filter_end``). The block's render and the editor's preview call it; Post's mix calls its two halves around
-    its own matrix (client/postmix.py)."""
+    (``per_filter_end``). ``on``: which filters are in the mix (all by default; a filter out of it adds neither its
+    signal nor its sky, the sky's grey stays all the filters'). The block's render and the editor's preview call it;
+    Post's mix calls its two halves around its own matrix (client/postmix.py)."""
     S, skies = stretch_filters(planes, fstats, s, adjust, roles)
-    M = torch.as_tensor(np.asarray(mat, np.float32), device=planes.device)
+    mat = np.asarray(mat, np.float64)
+    use = mat if on is None else mat * np.asarray(on, np.float64)[None]
+    M = torch.as_tensor(use.astype(np.float32), device=planes.device)
     n, h, w = S.shape
     y = (M @ S.reshape(n, -1)).reshape(3, h, w)
-    mat = np.asarray(mat, np.float64)
-    return per_filter_end(y, mat @ np.asarray(skies), filter_sky(mat, skies), s)
+    return per_filter_end(y, use @ np.asarray(skies), filter_sky(mat, skies), s)
 
 
 def _smoothstep(x: torch.Tensor, a: float, b: float) -> torch.Tensor:
