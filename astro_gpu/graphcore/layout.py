@@ -198,25 +198,30 @@ def layout(p, view, tr=None):
             r = ix.row[j]
             head = p.blocks[r.blocks[0]]
             h = join_h(head) if head.kind in JOIN_KINDS else BH
+            # a Combine layers reading the last block of a composition row (a combination's Stars/background)
+            # continues that row on its line, as it does after a stack's Stars/background: that row's free column
+            # is its place
+            heads = r.blocks[:1] if head.kind == "combine_layers" else []
+            follows = {ix.row_of[w.src[0]] for w in p.wires if w.dst[0] in heads and w.src[0] in ix.row_of
+                       and ix.row[ix.row_of[w.src[0]]].blocks[-1:] == [w.src[0]]}
             if r.fork:
                 par = next(pl for pl in placed if pl[0] == r.fork[0])
                 want = par[1].bottom + 26
-            else:                             # at the barycentre of its inputs
+            elif follows:                     # on the line of the row it continues
                 srcs = [_out_port(p, d, w.src[0], w.src[1]) for w in p.wires if w.dst[0] == r.blocks[0]]
                 srcs = [s_ for s_ in srcs if s_]
-                want = (sum(s_[1] for s_ in srcs) / len(srcs) - h / 2) if srcs else src_bottom + LANE
-            cand.append((want, rank[j], j, h))
-        want, _rk, j, h = min(cand)
+                want = sum(s_[1] for s_ in srcs) / len(srcs) - h / 2
+            else:
+                # from the top of the band, in the rows' order: a wire laid on one of its inputs never moves it
+                # (placed at the barycentre of its inputs, it slid down at each wire and the next drag missed)
+                want = TOP
+            cand.append((want, rank[j], j, h, follows))
+        want, _rk, j, h, follows = min(cand)
         left.remove(j)
         r = ix.row[j]
         x0 = xs[g.cells[r.blocks[0]][1]]
         x1 = xs[g.cells[r.blocks[-1]][1]] + _width(g.cells[r.blocks[-1]][1])
         y = max(TOP, round(want))
-        # a Combine layers reading the last block of a composition row (a combination's Stars/background) continues
-        # that row on its line, as it does after a stack's Stars/background: that row's free column is its place
-        heads = r.blocks[:1] if p.blocks[r.blocks[0]].kind == "combine_layers" else []
-        follows = {ix.row_of[w.src[0]] for w in p.wires if w.dst[0] in heads and w.src[0] in ix.row_of
-                   and ix.row[ix.row_of[w.src[0]]].blocks[-1:] == [w.src[0]]}
         # a Synthetic stars of the row (after a "· Stars" combination) on the lane under it: the row's room grows
         hh = h + SIDE_GAP + BH if any(p.blocks[b].kind in SIDE_KINDS for b in r.blocks) else h
         moved = True
