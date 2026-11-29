@@ -1,5 +1,6 @@
 {
- "the image file carries a plate solution: centre RA {} Dec {}, {}\"/px; used as it is": "le fichier image porte une solution astrométrique : centre AD {} Dec {}, {}\"/px ; employée telle quelle",
+ "the image file carries a plate solution: centre RA {} Dec {}, {}\"/px; taken, checked on the Gaia stars": "le fichier image porte une solution astrométrique : centre AD {} Dec {}, {}\"/px ; reprise, vérifiée sur les étoiles Gaia",
+ "the file's plate solution is {}\" off the Gaia stars ({} stars agree): moved onto them": "la solution astrométrique du fichier est à {}\" des étoiles Gaia ({} étoiles concordent) : recalée sur elles",
  "{} of the {} Gaia stars of the field fall on a star of the image": "{} des {} étoiles Gaia du champ tombent sur une étoile de l'image",
  "{} of the {} Gaia stars of the field fall on a star of the image, {} px apart (median)": "{} des {} étoiles Gaia du champ tombent sur une étoile de l'image, à {} px (médiane)",
  "few Gaia stars in this field ({} brighter than G {}): few stars for the colour calibration": "peu d'étoiles Gaia dans ce champ ({} plus brillantes que G {}) : peu d'étoiles pour l'étalonnage des couleurs",

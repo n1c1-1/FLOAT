@@ -33,6 +33,10 @@ FALLBACK_FIELD = "Field not identified: continued without plate solution"
 #: seconds between two looks at a stop in the search's long loops (``_between``): a look reads the disk, a loop's step
 #: takes a millisecond or less, a stop is answered within about a second
 STOP_EVERY = 0.25
+#: an image file's own plate solution checked on Gaia (``Astrometry._from_file``): a Gaia star matches a star of the
+#: image within this distance; when at least FILE_SHIFT_STARS stars agree on one offset (their spread around it under
+#: FILE_SHIFT_SPREAD_ARCSEC), the solution is moved by it onto the Gaia frame
+FILE_CHECK_ARCSEC, FILE_SHIFT_STARS, FILE_SHIFT_SPREAD_ARCSEC = 2.0, 3, 0.3
 
 _STOP = threading.local()       # the stop check of the search running in this thread (``_stoppable``), throttled
 _clock = time.monotonic
@@ -215,9 +219,9 @@ class Astrometry(Stage):
         """An image file whose header carries a plate solution (the Image block writes it beside the image, in its
         pixels: stages/image.FILE_WCS): that solution is the field's, as a reference program takes the solution a
         file already has instead of solving it again. It is checked on the Gaia stars of the field (how many fall on a
-        star of the image, and how far), said in the log; it is kept as it is (the file's solution is the one its
-        maker fitted, a space telescope's mosaic to a fraction of its 0.05" pixels). False: no such solution, the
-        field is solved."""
+        star of the image, and how far), said in the log. Its scale and rotation are kept (the ones its maker fitted);
+        when the stars agree on one offset from Gaia, it is moved by it onto the Gaia frame (FILE_SHIFT_STARS). False:
+        no such solution, the field is solved."""
         from scipy.spatial import cKDTree
 
         from ..core.wcsread import wcs_of
@@ -232,7 +236,7 @@ class Astrometry(Stage):
         c = w.pixel_to_world(W / 2, H / 2)
         scale = abs(w.proj_plane_pixel_scales()[0].to_value("arcsec"))
         ctx.log(f"the image file carries a plate solution: centre RA {c.ra.deg:.4f} Dec {c.dec.deg:.4f}, "
-                f"{scale:.4f}\"/px; used as it is")
+                f"{scale:.4f}\"/px; taken, checked on the Gaia stars")
         fw, fh = W * scale / 3600, H * scale / 3600
         glim = float(np.clip(12.5 - 1.25 * np.log10(max(fw * fh, 1e-3) / 37.0), 10.5, 16.0))
         nm, med = 0, None
@@ -244,9 +248,25 @@ class Astrometry(Stage):
             gx, gy = w.world_to_pixel(gs)
             ins = (gx > 5) & (gx < W - 5) & (gy > 5) & (gy < H - 5)
             if len(det) and ins.any():
-                dd, _j = cKDTree(det).query(np.c_[gx[ins], gy[ins]], distance_upper_bound=3.0)
+                # a star of the image within FILE_CHECK_ARCSEC of each Gaia star: a file's solution may be off the
+                # Gaia frame by a fraction of an arcsecond (a space telescope's mosaic aligned to an older catalogue:
+                # 0.9", 18 of its 0.05" pixels), which a tolerance in pixels would take for no match at all
+                pred = np.c_[gx[ins], gy[ins]]
+                dd, j = cKDTree(det).query(pred, distance_upper_bound=FILE_CHECK_ARCSEC / scale)
                 ok = np.isfinite(dd)
-                nm, med = int(ok.sum()), (float(np.median(dd[ok])) if ok.any() else None)
+                nm = int(ok.sum())
+                if nm:
+                    off = det[j[ok]] - pred[ok]                  # where the image's stars are, from Gaia's
+                    shift = np.median(off, axis=0)
+                    spread = float(np.median(np.hypot(*(off - shift).T)))
+                    if nm >= FILE_SHIFT_STARS and spread * scale < FILE_SHIFT_SPREAD_ARCSEC:
+                        # the stars agree on one offset: the solution is moved onto Gaia, as a mosaic is aligned on
+                        # it (a shift of its reference pixel; the scale and the rotation are the file's)
+                        w.wcs.crpix = w.wcs.crpix + shift
+                        ctx.log(f"the file's plate solution is {float(np.hypot(*shift)) * scale:.2f}\" off the Gaia "
+                                f"stars ({nm} stars agree): moved onto them")
+                        off = off - shift
+                    med = float(np.median(np.hypot(*off.T)))
             ctx.log(f"{nm} of the {int(ins.sum())} Gaia stars of the field fall on a star of the image"
                     + (f", {med:.2f} px apart (median)" if med is not None else ""))
         except Interrupted:
@@ -255,6 +275,7 @@ class Astrometry(Stage):
             ctx.log(f"the file's plate solution is not checked: no Gaia stars ({str(e)[:150]})", "warning")
         from astropy.io import fits
         fits.PrimaryHDU(header=w.to_header(relax=True)).writeto(ctx.out("wcs.fits"), overwrite=True)
+        c = w.pixel_to_world(W / 2, H / 2)
         north = w.pixel_to_world(W / 2, H / 2 - 100)
         ctx.metric("ra", round(float(c.ra.deg), 5))
         ctx.metric("dec", round(float(c.dec.deg), 5))

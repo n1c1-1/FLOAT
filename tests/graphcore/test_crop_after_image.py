@@ -133,6 +133,46 @@ def test_astrometry_takes_the_solution_of_the_image_file(tmp_path):
     assert np.allclose(got.all_pix2world([[0, 0], [79, 59]], 0), w.all_pix2world([[0, 0], [79, 59]], 0))
 
 
+def test_a_file_solution_off_the_gaia_frame_is_moved_onto_it(tmp_path, monkeypatch):
+    """The tester's M82 crop: the mosaic's solution is 0.84" off Gaia (17 of its 0.05" pixels); the check, which
+    looked for a star within 3 px, found none of the 4 Gaia stars. Matched within 2", the 4 agree on one offset and
+    the solution is moved by it."""
+    from astropy.coordinates import SkyCoord
+    from astropy.io import fits
+
+    from astro_gpu.core.journal import Journal
+    from astro_gpu.core.stage import Context
+    from astro_gpu.core.wcsread import wcs_of
+    from astro_gpu.stages import astrometry as ast
+    from astro_gpu.stages.image import FILE_WCS, image_plate
+    for d in ("image", "astrometry"):
+        (tmp_path / d).mkdir()
+    np.save(tmp_path / "image" / "drz_full.npy", np.zeros((3, 300, 400), np.float32))
+    w = image_plate(_fits(tmp_path / "f.fits", crpix=(200.5, 150.5), shape=(300, 400)))
+    w.wcs.cdelt = [-0.05 / 3600, 0.05 / 3600]
+    fits.PrimaryHDU(header=w.to_header(relax=True)).writeto(tmp_path / "image" / FILE_WCS)
+    gaia = np.array([[50.0, 60], [120, 200], [250, 100], [330, 240]])
+    sky = w.pixel_to_world(gaia[:, 0], gaia[:, 1])
+    found = np.zeros(4, dtype=[("x", float), ("y", float), ("flux", float), ("flag", int)])
+    found["x"], found["y"], found["flux"] = gaia[:, 0] + 14, gaia[:, 1] - 9, [4, 3, 2, 1]
+    monkeypatch.setattr(ast, "gaia_bright", lambda *a, **k: (SkyCoord(sky.ra, sky.dec), np.array([10, 12, 14, 15])))
+    monkeypatch.setattr(ast, "detect", lambda g: found)
+
+    class Pr:
+        root, logs, scratch = tmp_path, tmp_path / "logs", tmp_path / "scratch"
+
+        def stage_dir(self, s):
+            return tmp_path / ("image" if s == "stack" else s)
+
+    Pr.logs.mkdir()
+    ctx = Context(Pr(), ast.Astrometry(), Journal(Pr.logs), "cpu")
+    ctx.load = lambda st, name, mmap=False: np.load(Pr().stage_dir(st) / name)
+    assert ast.Astrometry._from_file(ctx)
+    got = wcs_of(tmp_path / "astrometry" / "wcs.fits")
+    x, y = got.world_to_pixel(sky)
+    assert np.allclose(x, gaia[:, 0] + 14, atol=0.01) and np.allclose(y, gaia[:, 1] - 9, atol=0.01)
+
+
 def test_the_image_stage_cuts_the_zone_and_moves_the_plate_solution(tmp_path):
     from astropy.io import fits
     from astropy.wcs import WCS
