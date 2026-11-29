@@ -2068,3 +2068,10 @@ def test_the_rows_of_the_run_window_round_2(toy):
     d.refresh()
     assert d.hint.text() == "Closing does not stop the run"
     d.close()
+
+
+def test_a_combination_job_belongs_to_the_combination_block():
+    """The run window's row of a combination is the combination's own, not an "up to date" row beside it."""
+    from astro_gpu.client.graphnode import view_block
+    from astro_gpu.stages.combine import STAGES
+    assert all(view_block(s) == "fusion" for s in STAGES)

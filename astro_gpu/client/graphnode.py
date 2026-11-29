@@ -85,6 +85,8 @@ def view_block(block: str) -> str | None:
     session's "calibration@2" → "calibration@2" (exploration 6.1); None for a block the views do not have."""
     b, sep, n = block.partition("~")
     b, at, sid = b.partition("@")
+    if b in COMBINE:                                  # a combination's stage (combine_rgb, combine_recipe...): its block
+        b = "fusion"
     if b not in ENGINE_BLOCK:
         return None
     return ENGINE_BLOCK[b] + (f"~{n}" if sep else "") + (f"@{sid}" if at else "")
