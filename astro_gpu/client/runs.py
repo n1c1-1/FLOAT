@@ -551,6 +551,8 @@ class RunDialog(QDialog):
                 # its time left, as the status bar adds it up (#116): the running block showed its whole estimate, done
                 # jobs and all, while the status bar counted the running job's ETA
                 text = duration_text(sum(RunTrack.left(j) for j in jobs), measured) if est else ""
+                if text and state == RUNNING:                # said as time left, as the foot says it: a bare "6 min"
+                    text = _("{t} left").format(t=text)    # read as a second elapsed time beside the foot's "3 min"
             elif state == INTERRUPTED:
                 # the time it ran, as a done row says its duration; its bar how far it got (#138: it said its first
                 # estimate, as if it were still to run)

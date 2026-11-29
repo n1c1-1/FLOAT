@@ -17,7 +17,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QToolButton, QWidget
 
 from ..i18n import _, hm
-from .bridge import PROJECT
+from .bridge import PROJECT, align_row
 
 log = logging.getLogger(__name__)
 
@@ -262,6 +262,10 @@ class SidesHost:
 
     def toggle_cut(self):
         """The panel's Switch off / Switch on: the page's D on the block chosen (one undo step, refused with why)."""
+        rid = align_row(self.bridge.selected)
+        if rid is not None:                               # a row's Align on: switched off or on (its target kept)
+            self.bridge.act("set_align_off", row=rid)
+            return
         b = self._selected_block()
         if b is not None:
             self.bridge.act("switch_off", block=b)

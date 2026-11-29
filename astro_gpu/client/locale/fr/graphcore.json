@@ -371,6 +371,7 @@
   "the block is not in the target's chain": "le bloc n'est pas dans la chaîne de la cible",
   "“{_row}”: grid to choose": "« {_row} » : grille à choisir",
   "“{_row}” on the grid of “{_ref}”": "« {_row} » sur la grille de « {_ref} »",
+  "“{_row}” on the grid of “{_ref}” · {method}": "« {_row} » sur la grille de « {_ref} » · {method}",
   "“{_row}” on its own grid": "« {_row} » sur sa propre grille",
   "already on its own grid": "déjà sur sa propre grille",
   "no Align on in this row": "pas d'Aligner sur dans cette ligne",

@@ -505,6 +505,18 @@ class Painting:
             self._first_fitting(p, R.x() + 12, R.y() + R.height() / 2 + 4, [f"{name} · {v['text']}", name], F11, DIM,
                                 R.width() - 16)
 
+    def p_image_row(self, p, c: Cell):
+        """A workflow from an image file: its name, its file and its grid (read only: chosen in the graph)."""
+        im = next((x for x in self.model.images() if x["id"] == c.id[1]), None)
+        R = QRectF(c.x + 3, c.y + 2, c.w - 6, c.h - 4)
+        p.setPen(Qt.NoPen)
+        p.setBrush(colour("#1a1d24"))
+        p.drawRoundedRect(R, 4, 4)
+        if im:
+            name = _("Image “{name}”").format(name=shown(im["name"]))
+            self._first_fitting(p, R.x() + 12, R.y() + R.height() / 2 + 4, [f"{name} · {im['text']}", name], F11,
+                                TXT, R.width() - 16)
+
     def p_body(self, p, c: Cell):
         R = QRectF(c.x + 8, c.y + 8, c.w - 16, c.h - 16)
         hot = self._is_hot(c)

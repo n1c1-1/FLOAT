@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushBu
 
 from ..i18n import _
 from . import style
-from .bridge import PROJECT, Bridge
+from .bridge import PROJECT, Bridge, align_row
 from .canvas import GraphCanvas, Toast
 from .host import SidesHost
 from .palette import Palette
@@ -354,6 +354,8 @@ class GraphPage(SidesHost, QWidget):
         bm = self._block_map()
         if bm is None or sel is None:
             return None
+        if align_row(sel) is not None:                   # a row's Align on, its badge clicked
+            return bm.align_node(align_row(sel))
         n = bm.node(sel)
         if n is None and self.bridge.row(sel) is not None:   # a stack card: its Stacking block
             n = bm.node(self._card_block(sel))
@@ -576,7 +578,9 @@ class GraphPage(SidesHost, QWidget):
         ident = ident or self.bridge.selected
         if ident is None or ident == PROJECT:
             return
-        if self.bridge.row(ident) is not None:
+        if align_row(ident) is not None:                 # a row's Align on: the row back on its own grid
+            self.bridge.act("own_grid", row=align_row(ident))
+        elif self.bridge.row(ident) is not None:
             self.bridge.act("delete_row", row=ident)
         elif ident in self.bridge.graph.blocks:
             self.canvas.delete_block(ident)

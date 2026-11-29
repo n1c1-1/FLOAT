@@ -20,6 +20,7 @@
  "Running · {t}": "En cours · {t}",
  "Done in {t}": "Terminé en {t}",
  "≈ {t} left": "reste ≈ {t}",
+ "{t} left": "reste {t}",
  "\"{name}\" not run: {why}": "« {name} » non exécuté : {why}",
  "\"{name}\": {block} and the blocks after it not run: {why}": "« {name} » : {block} et les blocs qui le suivent non exécutés : {why}",
  "\"{name}\": {block} and the blocks after it not run: {why}. Install it: Settings › Catalogs & astrometry": "« {name} » : {block} et les blocs qui le suivent non exécutés : {why}. L'installer : Réglages › Catalogues et astrométrie",

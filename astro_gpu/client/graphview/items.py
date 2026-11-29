@@ -698,14 +698,29 @@ class BandItem(QGraphicsItem):
 class CaptionItem(QGraphicsItem):
     """A row caption (its name above its first block, with its role badge) or any small text."""
 
-    def __init__(self, x, y, text, color="#8b93a1", size=8.5, badge=""):
+    def __init__(self, x, y, text, color="#8b93a1", size=8.5, badge="", row=None, tip=""):
+        """``row``: the row whose Align on a click on the badge opens (None: the badge is a word only); ``tip``: what
+        the badge's hover says."""
         super().__init__()
         self.pt, self.text, self.color, self.size, self.badge = QPointF(x, y), text, color, size, badge
+        self.row = row
         self.setPos(x, y)
         self.setZValue(1.5)
+        if badge and tip:
+            self.setToolTip(tip)
+        if badge and row is not None:
+            self.setCursor(Qt.PointingHandCursor)
 
     def boundingRect(self):                                           # noqa: N802
         return QRectF(0, -16, 260, 20)
+
+    def badge_rect(self) -> QRectF:
+        """Where its badge is drawn, in scene coordinates (an empty rectangle without one)."""
+        if not self.badge:
+            return QRectF()
+        room = 258 - (badge_width(self.badge) + 6)
+        x = QFontMetricsF(_font(self.size)).horizontalAdvance(elide(self.text, _font(self.size), room)) + 6
+        return QRectF(self.pos().x() + x, self.pos().y() - 15, badge_width(self.badge), 15)
 
     def text_rect(self) -> QRectF:
         """Where its words and badge are written, in scene coordinates."""

@@ -628,11 +628,21 @@ def projects_location(avoid: str = "") -> str:
     of Home (the night test pass: the user's home folder was proposed where Home showed a folder of projects), else
     the last folder used, else the home folder; never in ``avoid`` or below it (the folder of the frames an import
     reads), never in a folder of frames (GUI exploration 4: the darks just added to a session were the last folder
-    used)."""
+    used): when the last folder used holds frames, the folder above it, the project beside its data."""
     bad = Path(avoid).resolve() if avoid else None
     last = Path(prefs.get("last_folder") or "")      # the setting itself: the home folder is never a last-used one
     sections = [Path(r["folder"]) for r in prefs.get("home_sections") or [] if isinstance(r, dict) and r.get("folder")]
-    for c in [Path(r["path"]).parent for r in prefs.recent()] + sections + ([last] if str(last) != "." else []):
+    used = []
+    if str(last) != ".":
+        try:
+            frames = last.is_dir() and holds_frames(last)
+        except OSError:
+            frames = False
+        # a folder of frames: the one above it (the Documents folder was proposed after images were added, the
+        # testers' Hubble pass); a drive's root is never proposed for it
+        used = [last.parent] if frames and last.parent != last and last.parent != Path(last.anchor) else \
+            [] if frames else [last]
+    for c in [Path(r["path"]).parent for r in prefs.recent()] + sections + used:
         try:
             if not c.is_dir():
                 continue
@@ -641,7 +651,7 @@ def projects_location(avoid: str = "") -> str:
             continue
         if bad is not None and (r == bad or bad in r.parents):
             continue
-        if c is last and holds_frames(c):
+        if c in used and holds_frames(c):
             continue
         return c.as_posix()
     return default_location().as_posix()

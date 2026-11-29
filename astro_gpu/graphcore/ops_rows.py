@@ -447,6 +447,10 @@ def op_set_align(q, row, ref, block=None, method=None):
     if ref is None:
         return Out(M("“{_row}”: grid to choose", _row=r.name), row)
     tgt = ix.row[ref].name if ref in ix.row else next(t.name for t in q.taps if t.id == ref)
+    if method is not None:                            # the method chosen: said by its name
+        from .. import texts
+        return Out(M("“{_row}” on the grid of “{_ref}” · {method}", _row=r.name, _ref=tgt,
+                     method=texts.choice_label(method, "en")), row)
     return Out(M("“{_row}” on the grid of “{_ref}”", _row=r.name, _ref=tgt), row)
 
 

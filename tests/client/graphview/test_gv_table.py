@@ -849,6 +849,33 @@ def test_gv_table_add_session_and_add_stack_buttons(qapp):
     b.close()
 
 
+def test_gv_table_shows_the_workflows_from_an_image(qapp):
+    """A project of Image rows only: the Table lists each one, its file and its grid (it said "No session" alone,
+    with four Image workflows in the project); a click shows its Image block in the panel."""
+    from astro_gpu.client.graphview.bridge import Bridge
+    from astro_gpu.client.graphview.document import MemoryDocument
+    from astro_gpu.graphcore import api
+    g = api.blank_project()
+    for name in ("i", "h"):
+        g, _r = api.apply(g, "add_row", kind="image")
+        g, _r = api.apply(g, "set_image_file", block=g.rows[-1].blocks[0], path=f"Q:/data/m82_{name}.fits")
+    g, r = api.apply(g, "set_align", row=g.rows[1].id, ref=g.rows[0].id)
+    assert r.ok, r.reason
+    b = Bench(1366, bridge=Bridge(MemoryDocument(g)))
+    ims = b.g.model.images()
+    assert [im["text"] for im in ims] == ["m82_i.fits · reference", f"m82_h.fits · on the grid of “{g.rows[0].name}”"]
+    for im in ims:
+        assert b.g.cell(("image_row", im["id"])) is not None
+        assert b.t.block_of_cell(("image_row", im["id"])) == im["block"]
+    assert b.g.cell(("body",)) is not None                         # no stack yet: its drop place stays, below them
+    assert b.g.cell(("body",)).y >= b.g.cell(("image_row", ims[-1]["id"])).y
+    shown_ = []
+    b.g.open_cell.connect(shown_.append)
+    b.click(("image_row", ims[1]["id"]))
+    assert shown_ == [("image_row", ims[1]["id"])]
+    b.close()
+
+
 def test_gv_table_variant_shown(qapp):
     b = Bench(1366)
     rid = b.stacks()[0]["id"]
