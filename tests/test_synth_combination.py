@@ -17,7 +17,7 @@ from tests.joins import add_align_on
 from tests.test_blocks43 import CLASSIC, FULL, _Project, nights, project  # noqa: F401
 from tests.test_combine import _channels, _graph
 
-WHY = "the combination's inputs bring no plate solution"
+WHY = "the combination's inputs bring no plate solution: place Astrometry after one of their Image or Stacking blocks"
 
 
 def _stars_workflow(tmp_path, nights, drop=(), blocks=None):  # noqa: F811

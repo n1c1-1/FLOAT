@@ -141,11 +141,11 @@ def test_without_a_plate_solution_the_palette_greys_it_with_its_reason_in_french
     f = m.add_fusion("H-O stars", "ho", [{"pid": a.pid, "role": "Ha", "channel": "L"},
                                          {"pid": b.pid, "role": "OIII", "channel": "L"}])
     fv = m.view(f.pid)
-    assert m.palette_reason(fv, "synth") == "the combination's inputs bring no plate solution"
+    assert m.palette_reason(fv, "synth") == "the combination's inputs bring no plate solution: place Astrometry after one of their Image or Stacking blocks"
     with pytest.raises(ValueError, match="plate solution"):
         m.insert_block(fv, "synth")
     i18n.set_language("fr")
     try:
-        assert m.palette_reason(fv, "synth") == "les entrées de la combinaison n'apportent pas de solution astrométrique"
+        assert m.palette_reason(fv, "synth") == "les entrées de la combinaison n'apportent pas de solution astrométrique : placez Astrométrie après le bloc Image ou Empilement de l'une d'elles"
     finally:
         i18n.set_language("en")

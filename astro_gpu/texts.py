@@ -349,7 +349,7 @@ WIRING_TEXTS = ("reference to wire", "{names} to wire", "{names} is not on the g
                 "{names} is not on the grid of {first}: place Align on after its Image",
                 "{names} are not on the grid of {first}: place Align on after their Image",
                 "the stack has no plate solution yet (Astrometry comes after)", "the reference brings no plate solution",
-                "the combination's inputs bring no plate solution")
+                "the combination's inputs bring no plate solution: place Astrometry after one of their Image or Stacking blocks")
 #: why the Adapted denoising is not offered on a single image (issue #174): the settings' greyed reason, the run's refusal
 WHY_NO_ADAPTED = ("Adapted learns the noise from two half-stacks: a single image has none. Pretrained measures the "
                   "noise on the image itself.")

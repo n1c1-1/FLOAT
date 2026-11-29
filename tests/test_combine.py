@@ -632,7 +632,7 @@ def test_a_colour_block_after_a_combination_whose_inputs_have_no_solution_waits_
     p, o, f = _with_colour(tmp_path, nights, drop=("astrometry", "color"))
     k = Keys(p)
     assert k.solution(f.id) == {}
-    why = "the combination's inputs bring no plate solution"
+    why = "the combination's inputs bring no plate solution: place Astrometry after one of their Image or Stacking blocks"
     assert k.wiring_problem(f.id, "color") == why and k.wiring_problem(f.id, "combine_ho") == ""
     assert runner2.plan_workflows(p, [f.id]).left_out[f.id]["color"] == why
 

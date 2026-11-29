@@ -234,7 +234,7 @@ PORT_NAMES = {"SII": "S II", "Ha": "Hα", "OIII": "O III"}
 #: the reasons a combination waits (the interface translates the templates, filling the names in)
 TO_WIRE = "{names} to wire"
 #: why a block that reads the plate solution after a combination has none: no input of the combination has one
-NO_PLATE_SOLUTION = "the combination's inputs bring no plate solution"
+NO_PLATE_SOLUTION = "the combination's inputs bring no plate solution: place Astrometry after one of their Image or Stacking blocks"
 GRID_ONE = "{names} is not on the grid of {first}: place Align on after its Stacking"
 GRID_MANY = "{names} are not on the grid of {first}: place Align on after their Stacking"
 GRID_ONE_IMAGE = "{names} is not on the grid of {first}: place Align on after its Image"
