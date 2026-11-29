@@ -595,7 +595,11 @@ class Keys:
             ref = self.reference_of(w)
             return ["unwired", w.id] if ref is None or ref in _seen else self.grid(ref, (*_seen, w.id))
         if "image" in ch:
-            return ["image", self._input_key(w, "image")]
+            # an image file with a plate solution: its grid on the sky, after its Crop (images already on one frame
+            # are combined as they are, stages/image.same_sky_grid); else the file is its own grid
+            from ..stages.image import sky_grid
+            return sky_grid(self._image_file(w), self.key_params(w, "image").get("zone")) or \
+                ["image", self._input_key(w, "image")]
         if "register" in ch and "stack" in ch:
             p = self.key_params(w, "stack")
             return ["frames", self.key(w, "register"), p.get("scale"), p.get("zone")]

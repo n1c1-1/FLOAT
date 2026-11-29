@@ -43,6 +43,38 @@ def test_the_crop_card_places_after_an_image_and_its_zone_goes_to_the_image_stag
         == "Image holds no setting of image.zone"
 
 
+def _fits(path, crpix=(40.5, 30.5), shape=(60, 80)):
+    from astropy.io import fits
+    from astropy.wcs import WCS
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix, w.wcs.crval, w.wcs.cdelt = list(crpix), [148.97, 69.68], [-1e-4, 1e-4]
+    fits.PrimaryHDU(np.random.default_rng(1).random(shape, np.float32), header=w.to_header()).writeto(path)
+    return str(path)
+
+
+def test_images_on_one_plate_grid_are_combined_without_align_on_and_their_crop_counts(tmp_path):
+    """A mosaic's filters drizzled onto one frame (same size, same plate solution within a fraction of a pixel) are
+    one grid: the combination takes them as they are; cropped, the same zone on each keeps them on one grid."""
+    from astro_gpu.stages.combine import grid_problem
+    from astro_gpu.stages.image import sky_grid
+    b, v = _fits(tmp_path / "b.fits"), _fits(tmp_path / "v.fits", crpix=(40.52, 30.5))     # 0.02 px apart
+    off = _fits(tmp_path / "i.fits", crpix=(41.5, 30.5))                                    # one pixel apart
+    ports = ("R", "G", "B")
+
+    def problem(*grids):
+        return grid_problem([{"role": r, "grid": g} for r, g in zip(ports, grids)], ports)
+    assert sky_grid(b)[:3] == ["sky", 80, 60] and sky_grid(b, [10, 5, 50, 45])[:3] == ["sky", 40, 40]
+    assert problem(sky_grid(b), sky_grid(v)) == ""
+    assert problem(sky_grid(b), sky_grid(v), sky_grid(off)) == \
+        "B is not on the grid of R: place Align on after its Stacking"
+    z = [10, 5, 50, 45]
+    assert problem(sky_grid(b, z), sky_grid(v, z)) == ""
+    assert problem(sky_grid(b, z), sky_grid(v)) != ""                                  # one cropped, one not
+    assert problem(sky_grid(b, z), sky_grid(v, [11, 5, 51, 45])) != ""                 # the same size, moved
+    assert sky_grid(tmp_path / "none.tif") is None
+
+
 def test_the_image_stage_cuts_the_zone_and_moves_the_plate_solution(tmp_path):
     from astropy.io import fits
     from astropy.wcs import WCS

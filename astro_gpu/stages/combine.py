@@ -247,7 +247,9 @@ def grid_problem(inputs: list[dict], ports: tuple[str, ...]) -> str:
     if len(ins) < 2:
         return ""
     name = lambda r: PORT_NAMES.get(r, r)  # noqa: E731
-    off = [name(i["role"]) for i in ins[1:] if i.get("grid") != ins[0].get("grid")]
+    from .image import same_sky_grid
+    g0 = ins[0].get("grid")
+    off = [name(i["role"]) for i in ins[1:] if i.get("grid") != g0 and not same_sky_grid(i.get("grid"), g0)]
     if not off:
         return ""
     return (GRID_MANY if len(off) > 1 else GRID_ONE).format(names=", ".join(off), first=name(ins[0]["role"]))

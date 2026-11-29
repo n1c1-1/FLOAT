@@ -164,6 +164,71 @@ def _bottom_up(path: str, _mtime: int, _size: int) -> bool:
     return hd is not None and picture_bottom_up(hd)
 
 
+def sky_grid(path: str | Path, zone: list[int] | None = None) -> list | None:
+    """The pixel grid of an image file read from its plate solution, after its Crop (``zone``): ["sky", width,
+    height, [[ra, dec] of its four corners and its centre, as the image is read: top row first], its pixel size in
+    degrees]; None when the file is not a FITS with a celestial solution in the header of its image. Two images whose
+    grids agree within a fraction of a pixel (``same_sky_grid``) are on one grid: already registered images (a
+    mosaic's filters drizzled onto one frame) are combined as they are. Reads the header only, once per file state."""
+    p = Path(str(path or "").strip())
+    if p.suffix.lower() not in (".fits", ".fit", ".fts"):
+        return None
+    try:
+        st = p.stat()
+    except OSError:
+        return None
+    return _sky_grid(str(p), st.st_mtime_ns, st.st_size, tuple(zone) if zone else None)
+
+
+@functools.lru_cache(maxsize=64)
+def _sky_grid(path: str, _mtime: int, _size: int, zone: tuple | None) -> list | None:
+    import warnings
+    try:
+        from astropy.io import fits
+        from astropy.wcs import WCS
+        with fits.open(path, memmap=True, lazy_load_hdus=True) as h:
+            hd = next((x.header for x in h if int(x.header.get("NAXIS", 0)) >= 2), None)
+        if hd is None:
+            return None
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            w = WCS(hd).celestial
+        if not w.has_celestial or not w.wcs.ctype[0].strip():
+            return None
+        W, H = int(hd["NAXIS1"]), int(hd["NAXIS2"])
+        x0, y0, x1, y1 = zone if zone else (0, 0, W, H)      # the part kept, top row first
+        xs = np.array([x0, x1 - 1, x0, x1 - 1, (x0 + x1 - 1) / 2], np.float64)
+        ys = np.array([y0, y0, y1 - 1, y1 - 1, (y0 + y1 - 1) / 2], np.float64)
+        if picture_bottom_up(hd):                      # read top row first (read_image): the file's row H-1-y
+            ys = (H - 1) - ys
+        ra, dec = w.all_pix2world(xs, ys, 0)
+        # degrees per pixel (a Quantity in degrees with recent astropy, a plain number before)
+        scale = float(np.mean([abs(float(getattr(s, "value", s))) for s in w.proj_plane_pixel_scales()]))
+        if not (np.all(np.isfinite(ra)) and np.all(np.isfinite(dec)) and scale > 0):
+            return None
+    except Exception:  # noqa: BLE001 - a header that gives no usable solution: the file is its own grid
+        return None
+    return ["sky", x1 - x0, y1 - y0, [[float(a), float(d)] for a, d in zip(ra, dec)], scale]
+
+
+#: two images' plate solutions agree when their corners and centre fall within this share of a pixel
+SKY_GRID_TOLERANCE = 0.1
+
+
+def same_sky_grid(a, b) -> bool:
+    """Whether two grids of ``sky_grid`` are one: the same size, and the corners and centre of one within
+    SKY_GRID_TOLERANCE pixel of the other's on the sky."""
+    if not (isinstance(a, list) and isinstance(b, list) and len(a) == len(b) == 5 and a[0] == b[0] == "sky"):
+        return False
+    if a[1:3] != b[1:3]:
+        return False
+    pa, pb = np.radians(np.asarray(a[3], np.float64)), np.radians(np.asarray(b[3], np.float64))
+    # the angle between the points (haversine), in pixels of the finer grid
+    h = np.sin((pb[:, 1] - pa[:, 1]) / 2) ** 2 + np.cos(pa[:, 1]) * np.cos(pb[:, 1]) * np.sin((pb[:, 0] - pa[:, 0]) / 2) ** 2
+    sep = np.degrees(2 * np.arcsin(np.sqrt(np.clip(h, 0, 1))))
+    return bool(np.all(sep <= SKY_GRID_TOLERANCE * min(float(a[4]), float(b[4]))))
+
+
 def read_image(path: str | Path) -> np.ndarray:
     """(3, H, W) float32 of an image file: FITS (its first image) or TIFF; a monochrome image on three channels."""
     path = Path(path)
