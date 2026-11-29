@@ -141,6 +141,18 @@ def test_a_new_version_leaves_every_block_done_and_says_which_one_is_earlier(mon
     assert not api.plan_to_block(p, 2, "output")
 
 
+def test_home_s_card_counts_the_blocks_of_an_earlier_version_as_the_project_does(monkeypatch, toy):  # noqa: F811
+    """The card said "All workflows up to date" over a block of an earlier version, which the open project counts."""
+    from astro_gpu.client.home import _state_of, state_text
+    p = toy
+    _computed(p)
+    assert _state_of(p) == ("up_to_date", {"n": 2})
+    _bump(monkeypatch, p, "b", "2")
+    state, args = _state_of(p)
+    assert state == "mixed" and args["earlier"] == 1 and not args["stale"] and not args["todo"]
+    assert state_text(state, args) == "2 workflows · 1 block in an earlier version"
+
+
 def test_a_result_recorded_before_the_stamps_is_valid_and_says_its_earlier_version(monkeypatch, toy):  # noqa: F811
     p = toy
     _computed(p)

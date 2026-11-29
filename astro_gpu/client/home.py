@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..core import project2
+from ..core import workflow as wfl
 from . import prefs
 from .i18n import _, hours_text, maybe, plural
 from .icons import IconLabel, set_icon
@@ -304,9 +305,12 @@ def _state_of(p: project2.Project2) -> tuple[str, dict]:
     n = len(p.workflows)
     stale = sum(1 for s in by.values() if "stale" in s)
     todo = sum(1 for s in by.values() if s != {"done"} and "stale" not in s)
-    if not stale and not todo:
+    # results computed with an earlier version of their method: each result once (workflows share them), as the
+    # project's own status line counts them: a card never says "up to date" over them
+    earlier = len({(wfl.base(stage), x.key) for (_w, stage), x in st.items() if x.state == "done" and x.earlier})
+    if not stale and not todo and not earlier:
         return "up_to_date", {"n": n}
-    return "mixed", {"n": n, "stale": stale, "todo": todo}
+    return "mixed", {"n": n, "stale": stale, "todo": todo, "earlier": earlier}
 
 
 def project_states(roots: list[str], stop: threading.Event | None = None) -> list[tuple[str, str, dict]]:
@@ -334,6 +338,8 @@ def state_text(state: str, args: dict) -> str:
             parts.append(plural(args["stale"], "{n} outdated", "{n} outdated"))
         if args.get("todo"):
             parts.append(plural(args["todo"], "{n} to run", "{n} to run"))
+        if args.get("earlier"):
+            parts.append(plural(args["earlier"], "{n} block in an earlier version", "{n} blocks in an earlier version"))
         return " · ".join(parts)
     return _(state).format(**args)
 
