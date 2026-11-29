@@ -183,3 +183,40 @@ def test_the_stars_combination_s_stretch_can_be_remade_from_its_filters(tmp_path
         assert one < 1e-4
     else:                                               # a curve of each channel: not one factor of the mix
         assert one > 1e-2
+
+
+def test_a_per_filter_combination_shows_in_post_the_picture_of_its_output(tmp_path):
+    """(c) Colours per filter (stages/combine.py): the block's Output (render_simple, its filters kept, rendered by
+    render/simple.per_filter: Inspect, the thumbnails, the export) and Post's mix of the same filters (client/postmix.py,
+    the same function in two halves) are one picture at the defaults."""
+    from astro_gpu.client import postengine as pe
+    from astro_gpu.client.postengine import Canvas, Composer, Provider
+    from astro_gpu.render.layers import LayerService
+    from tests.client.test_post_fusion import mix_nest
+    from tests.test_per_filter import _render, _sho_inputs
+    from tests.test_combine import _run
+    out = _run(tmp_path, C.CombineSHO, C.CombineSHO.Params(inputs=_sho_inputs(tmp_path)), "pf")
+    rend = _render(tmp_path, out)
+    block = np.moveaxis(LayerService("cpu").render(rend, None, None, 1.0).rgb, 0, -1)
+    roles, planes, valid = C.run_filters(out)
+    H, W = valid.shape
+
+    class Filters(Provider):
+        def available(self, sid):
+            return True
+
+        def canvas(self, pids):
+            return Canvas(W, H)
+
+        def fusion_planes(self, lay, level, box):
+            x0, y0, x1, y1 = box
+            return {r: planes[k][y0:y1, x0:x1] for k, r in enumerate(roles)}, valid[y0:y1, x0:x1]
+    meta = json.loads((out / "drz_meta.json").read_text(encoding="utf-8"))
+    fusion = {"roles": roles, "names": {r: r for r in roles}, "matrix": C.hue_palette(C.HUBBLE_HUES),
+              "weights": {r: 1.0 for r in roles}, "balance": "sky", "colours": meta["colours"], "stretches": {}}
+    g = pe.new_workflow_layer(5, "S-H-O · Combine layers", True, part="combined")
+    g.update(starless="output", stars_pid=None, fusion=fusion, nest=mix_nest(fusion))
+    post = Composer(Filters()).compose(pe.normalize([g]), 0).rgb
+    err = float(np.abs(post - block).max())
+    print(f"premise c (per filter): Post against the Output, largest difference {err:.2e}")
+    assert err < 2e-5

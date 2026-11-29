@@ -48,6 +48,9 @@ import numpy as np
 OUTPUT_STAGE = "render_simple"
 #: a master layer's own settings (module docstring)
 TUNE = "tune"
+#: what a ``tune`` holds, each {role: value}: the hues, the intensities, and when the colours are made per filter each
+#: filter's own Black and Stretch (render/simple.filter_curve)
+TUNE_KEYS = ("hues", "weights", "blacks", "stretches")
 #: the own settings of the combinations nested in a layer, by the path of their node (``child``): {path: the same shape
 #: as ``tune``}. The layer's own mix (the starless side's, or the combination wired to Post) is ``tune``, as ever.
 TUNES = "tunes"
@@ -87,6 +90,20 @@ def tuned_stored(stage: str, spec: dict, stored: dict, tune: dict | None) -> dic
             out["values"] = {**(out.get("values") or {}), name: v}
     if "weights" in tune:
         out["weights"] = {r: float(w) for r, w in tune["weights"].items() if abs(float(w) - 1.0) > 1e-9}
+    if "blacks" in tune or "stretches" in tune:
+        out["stretches"] = filter_adjust(tune.get("blacks") or {}, tune.get("stretches") or {})
+    return out
+
+
+def filter_adjust(blacks: dict, stretches: dict) -> dict:
+    """{role: {"black", "stretch"}} (the block's setting ``stretches``) from a ``tune``'s two maps, a filter at its
+    defaults (Black 0, Stretch 1) left out."""
+    from ..render.simple import FILTER_BLACK, FILTER_STRETCH
+    out = {}
+    for r in sorted(set(blacks) | set(stretches)):
+        b, k = float(blacks.get(r, FILTER_BLACK)), float(stretches.get(r, FILTER_STRETCH))
+        if abs(b - FILTER_BLACK) > 1e-9 or abs(k - FILTER_STRETCH) > 1e-9:
+            out[r] = {"black": round(b, 3), "stretch": round(k, 3)}
     return out
 
 
@@ -102,6 +119,9 @@ def split_change(spec: dict, values: dict) -> tuple[dict, dict]:
             layer.setdefault("hues", {})[by_name[k]] = float(v)
         elif k == "weights":
             layer["weights"] = {r: float(w) for r, w in v.items()}
+        elif k == "stretches":                       # each filter's own curve (Colours: Per filter)
+            layer["blacks"] = {r: float((a or {}).get("black", 0.0)) for r, a in v.items()}
+            layer["stretches"] = {r: float((a or {}).get("stretch", 1.0)) for r, a in v.items()}
         else:
             block[k] = v
     return layer, block
@@ -113,7 +133,14 @@ def new_tune(stage: str, spec: dict, stored: dict, tune: dict | None, part: dict
     f = describe(stage, spec, tuned_stored(stage, spec, stored, tune), {})
     hues = {**f["hues"], **(part.get("hues") or {})}
     weights = {**f["weights"], **(part.get("weights") or {})}
-    return {"hues": {r: float(v) for r, v in hues.items()}, "weights": {r: float(v) for r, v in weights.items()}}
+    out = {"hues": {r: float(v) for r, v in hues.items()}, "weights": {r: float(v) for r, v in weights.items()}}
+    adj = f.get("stretches") or {}
+    blacks = {**{r: float(a["black"]) for r, a in adj.items()}, **(part.get("blacks") or {})}
+    stretches = {**{r: float(a["stretch"]) for r, a in adj.items()}, **(part.get("stretches") or {})}
+    if filter_adjust(blacks, stretches):                    # (written only when a filter has its own curve)
+        out["blacks"] = {r: float(v) for r, v in blacks.items()}
+        out["stretches"] = {r: float(v) for r, v in stretches.items()}
+    return out
 
 
 # ----------------------------------------------------------------------------------------------- the layer tree
@@ -429,7 +456,11 @@ def describe(stage: str, spec: dict, stored: dict, names: dict, over: dict | Non
     w = values.get("weights") or {}
     defaults = {r: float(fields[n].default if n in fields and n != "values" else spec["parameters"][n]["default"])
                 for r, n in hp.items() if r in roles}
+    from ..stages.combine import PER_FILTER, colours_of
+    colours = colours_of(type("P", (), {"colours": values.get("colours", "auto")})(), spec)
+    adjust = {r: dict(a) for r, a in (values.get("stretches") or {}).items() if r in roles}
     return {"stage": stage, "roles": list(roles), "names": {r: names.get(r, r) for r in roles},
+            "colours": colours, "stretches": adjust if colours == PER_FILTER else {},
             "hue_params": {r: hp[r] for r in roles if r in hp},
             "hues": {r: float(values[hp[r]]) for r in roles if r in hp}, "hue_defaults": defaults,
             "matrix": [[float(v) for v in row] for row in mat],
@@ -455,21 +486,9 @@ def _stage_of(name: str):
 
 
 def read_inputs(inputs: list[dict], spec: dict) -> tuple[dict[str, np.ndarray], np.ndarray]:
-    """The channels a combination reads ({role: (H, W) float32}, stages/combine.channel_of) and the pixels every input
-    covers. OSError when an input is not there."""
-    from ..stages import recipes
-    from ..stages.combine import IMAGES, channel_of
-    raw, valid = {}, None
-    for inp in inputs:
-        src = Path(inp["dir"])
-        a = np.load(src / IMAGES[inp.get("image", "output")][1], mmap_mode="r")
-        raw[inp["role"]] = np.asarray(channel_of(np.asarray(a), inp.get("channel", recipes.default_channel(
-            spec, inp["role"]))), np.float32)
-        v = np.load(src / "valid.npy")
-        valid = v if valid is None else (valid & v)
-    if valid is None:
-        raise OSError("the combination read no input")
-    return raw, valid
+    """The channels a combination reads and the pixels every input covers (stages/combine.read_inputs)."""
+    from ..stages.combine import read_inputs as read
+    return read(inputs, spec)
 
 
 def _stamp(inputs: list[dict]) -> tuple:
@@ -537,16 +556,9 @@ def balance_maps(stage: str, spec: dict, inputs: list[dict], balance: str, resul
 
 
 def apply_maps(maps: dict, chans: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
-    """The balanced channels: each its linear map of the channels read (full or reduced: a map is linear, so the
-    block means of the balanced channels are the map of the block means)."""
-    out = {}
-    for r, (coef, off) in maps.items():
-        shape = next(iter(chans.values())).shape
-        acc = np.full(shape, np.float32(off), np.float32)
-        for k, c in coef.items():
-            acc += np.float32(c) * chans[k]
-        out[r] = acc
-    return out
+    """The balanced channels, each its linear map of the channels read (stages/combine.apply_maps)."""
+    from ..stages.combine import apply_maps as apply
+    return apply(maps, chans)
 
 
 def result_inputs(result_dir) -> tuple[str, dict, list[dict]]:

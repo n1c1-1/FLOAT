@@ -158,10 +158,18 @@ def applied_values(cls, spec: dict, stored: dict) -> dict:
         else:
             out[name] = float(vals.get(name, spec["parameters"][name]["default"]))
     out["weights"] = norm_weights(stored.get("weights") or {})
-    for name in ("balance", "stars"):
+    for name in ("balance", "stars", "colours"):
         if name in fields:
             out[name] = stored.get(name, fields[name].default)
+    out["stretches"] = norm_stretches(stored.get("stretches") or {})
     return out
+
+
+def norm_stretches(v: dict) -> dict:
+    """Each filter's own curve ({role: {"black", "stretch"}}), a filter at its defaults left out."""
+    from .postfusion import filter_adjust
+    return filter_adjust({r: (a or {}).get("black", 0.0) for r, a in v.items()},
+                         {r: (a or {}).get("stretch", 1.0) for r, a in v.items()})
 
 
 def fitting_palettes(spec: dict) -> list[tuple[str, str]]:
@@ -196,9 +204,9 @@ def params_of(cls, spec: dict, stored: dict, values: dict):
     d = {k: copy.deepcopy(v) for k, v in stored.items() if k not in ("inputs", "solution")}
     fields = cls.Params.model_fields
     for name, v in values.items():
-        if name == "weights":
-            d["weights"] = dict(v)
-        elif name in ("balance", "stars") or (name in fields and name != "values"):
+        if name in ("weights", "stretches"):
+            d[name] = copy.deepcopy(v)
+        elif name in ("balance", "stars", "colours") or (name in fields and name != "values"):
             d[name] = v
         else:
             d.setdefault("values", {})

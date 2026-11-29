@@ -573,3 +573,56 @@ def test_a_filter_moved_between_children_is_named_one_way_both_ways():
     moved = dict(f, sub="stars")
     assert step_words([f, lay], [moved, lay]) == "“Local contrast” moved from S II to Stars"
     assert step_words([moved, lay], [lay, f]) == "“Local contrast” moved from Stars to S II"
+
+
+def per_filter_master(**fusion):
+    """A master layer whose combination makes its colours per filter (stages/combine.py, Colours)."""
+    g = master()
+    g["fusion"].update(colours="per_filter", **fusion)
+    g["nest"] = mix_nest(g["fusion"])
+    return g
+
+
+def per_filter_want(p, weights=None, stretches=None, s=None):
+    """The block's render of the same filters (render/simple.per_filter, then finish), as (H, W, 3)."""
+    from astro_gpu.render.simple import filter_stats, per_filter
+    s = s or Filters().fusion_settings(pe.normalize([master()])[0])
+    mat = np.asarray(hue_palette(HUBBLE_HUES)) * np.asarray([(weights or {}).get(r, 1.0) for r in ROLES])[None]
+    lin = np.stack([p[r] for r in ROLES])
+    y = per_filter(torch.from_numpy(lin), filter_stats(lin, np.ones((H, W), bool), 32 / 1), mat, s, stretches,
+                   list(ROLES))
+    return np.moveaxis(SimpleRenderEngine.finish(y, s).numpy(), 0, -1)
+
+
+def test_a_per_filter_combination_s_picture_is_the_block_s_render_of_its_filters():
+    """Colours per filter: Post stretches each filter on its own and mixes them, the same function as the block's
+    render (render/simple.per_filter): at the defaults, with an intensity and a filter's own curve, the same picture."""
+    p = planes()
+    assert np.abs(compose([per_filter_master()]).rgb - per_filter_want(p)).max() < 2e-5
+    g = per_filter_master(stretches={"SII": {"black": 0.0, "stretch": 2.0}})
+    g["fusion"]["weights"]["OIII"] = 0.5
+    want = per_filter_want(p, {"OIII": 0.5}, {"SII": {"black": 0.0, "stretch": 2.0}})
+    assert np.abs(compose([g]).rgb - want).max() < 2e-5
+    assert np.abs(want - per_filter_want(p)).max() > 0.02
+    measured = compose([master()]).rgb                       # Measured: the one stretch of the mix, as before
+    assert np.abs(measured - compose([per_filter_master()]).rgb).max() > 0.02
+
+
+def test_a_per_filter_filter_s_eye_takes_its_signal_and_its_sky_out():
+    """An eye off leaves the filter out of the mix: its signal and its sky's level; the others and the sky's grey (all
+    the filters' skies) as they were."""
+    from astro_gpu.render.simple import filter_sky, filter_stats, per_filter_end, stretch_filters
+    g = per_filter_master()
+    g["shown"] = {**g.get("shown", {}), "f:OIII": False}
+    got = compose([g]).rgb
+    p = planes()
+    s = Filters().fusion_settings(pe.normalize([master()])[0])
+    lin = np.stack([p[r] for r in ROLES])
+    S, skies = stretch_filters(torch.from_numpy(lin), filter_stats(lin, np.ones((H, W), bool), 32), s)
+    mat = np.asarray(hue_palette(HUBBLE_HUES))
+    on = np.asarray([1.0, 1.0, 0.0])
+    y = torch.from_numpy((mat * on[None]).astype(np.float32)) @ S.reshape(3, -1)
+    want = per_filter_end(y.reshape(3, H, W), (mat * on[None]) @ np.asarray(skies), filter_sky(mat, skies), s)
+    want = np.moveaxis(SimpleRenderEngine.finish(want, s).numpy(), 0, -1)
+    assert np.abs(got - want).max() < 2e-5
+    assert got[22, 30, 2] < compose([per_filter_master()]).rgb[22, 30, 2] - 0.05     # the nebula loses O III's blue

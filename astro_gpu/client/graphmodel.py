@@ -1951,7 +1951,7 @@ class GraphEditing:
             if name == "weights":
                 for role, w in sorted(v.items()):
                     out.append(("set_input", {"block": bid, "port": self._port(bid, role), "weight": float(w)}))
-            elif stage == recipes.RECIPE_STAGE and name not in ("balance", "stars"):
+            elif stage == recipes.RECIPE_STAGE and name not in ("balance", "stars", "colours", "stretches"):
                 out.append(("set_recipe_value", {"block": bid, "name": name, "value": v}))
             else:
                 out.append(("set_param", {"block": bid, "stage": stage, "name": name, "value": v}))

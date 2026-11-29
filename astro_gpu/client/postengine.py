@@ -1351,7 +1351,8 @@ def nest_core(node: dict) -> str:
     """``fusion_core`` of a mix node."""
     def one(n):
         f = n["fusion"]
-        return {"pid": n.get("pid"), "f": {k: f.get(k) for k in ("roles", "matrix", "weights", "balance")},
+        return {"pid": n.get("pid"), "f": {k: f.get(k) for k in ("roles", "matrix", "weights", "balance", "colours",
+                                                                 "stretches")},
                 "in": {r: one(c) for r, c in pf.mix_kids(n).items()}}
     return json.dumps(one(node), sort_keys=True)
 
@@ -1629,11 +1630,11 @@ def load_layers(raw, alive: set[int]) -> list[dict]:
                 tune = d.get("tune") if isinstance(d.get("tune"), dict) else None
                 if tune is not None:                             # a combination's own hues and intensities
                     lay["tune"] = {k: {str(r): _num(v, 0.0) for r, v in (tune.get(k) or {}).items()}
-                                   for k in ("hues", "weights") if isinstance(tune.get(k), dict)}
+                                   for k in pf.TUNE_KEYS if isinstance(tune.get(k), dict)}
                 if isinstance(d.get("tunes"), dict):             # the nested mixes' own (the syntax only: the layer tree
                     lay["tunes"] = {str(p): (None if not isinstance(t, dict) else    # is attached later)
                                     {k: {str(r): _num(v, 0.0) for r, v in (t.get(k) or {}).items()}
-                                     for k in ("hues", "weights") if isinstance(t.get(k), dict)})
+                                     for k in pf.TUNE_KEYS if isinstance(t.get(k), dict)})
                                     for p, t in d["tunes"].items()}
                 sides = d.get("side_masks") if isinstance(d.get("side_masks"), dict) else {}
                 sides = {k: m for k in [*SUBS, *(x for x in sides if pf.is_path(x) and x not in SUBS)]

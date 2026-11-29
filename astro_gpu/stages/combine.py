@@ -850,12 +850,12 @@ class CombinationParams(StageParams):
     recipe: dict = P({}, label="Recipe", level="internal",
                      help="The recipe of the combination, as copied into the project.")
     #: set by the combination's editor (Colours); its default "auto" is no part of a key (core/store)
-    colours: str = P(AUTO, label="Colours", level="internal", choices=list(COLOURS),
+    colours: str = P(AUTO, label="Colours", choices=list(COLOURS),
                      help="How the combination's colours are made on the screen. Measured: one stretch of the mix, "
                           "the colours of the linear mix kept. Per filter: each filter stretched on its own, then "
                           "mixed. Automatic: Per filter when the recipe has a narrow-band filter, else Measured.")
     #: set by the combination's editor (each filter's card, Colours: Per filter): {port: {"black", "stretch"}}
-    stretches: dict = P({}, label="Filter stretches", level="internal",
+    stretches: dict = P({}, label="Filter stretches",
                         help="Each filter's own curve when the colours are made per filter: Black, the black point "
                              "raised (0 to 1); Stretch, its sky's level as a multiple of the Sky setting (1: at it).")
 

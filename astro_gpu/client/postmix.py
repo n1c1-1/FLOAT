@@ -21,6 +21,13 @@ linear mix, in luminance), so that nothing is changed at the defaults; what the 
 filter, a hue) is added to the engine's picture through the same sums. The planes of the stars mix are not stretched
 apart: "Stretched with the stars mix".
 
+A combination whose colours are made per filter (stages/combine.py, Colours: Per filter; a mix of plain filters, no
+nested combination) is not one factor: each leaf is its plane through its own curve (render/simple.stretch_filters, on
+each filter's statistics measured with the mix's), the roles' images are those, the matrix mixes them as above (``c0``
+0, the factor 1), and the end of the per-filter mix (render/simple.per_filter_end: each shown filter's sky level taken
+off through the matrix, the sky's grey, a pixel over 1 brought under it, the faint tones) comes before the end of the
+stretch: the same function as the block's render, in two halves around this module's own matrix.
+
 The images of the filters are kept as ever: the leaf planes, linear and apart from hues and intensities (``_leaf_lin``),
 the stretched ones with the factor (``_mix_parts``), the statistics of the outermost mix (``_fusion_stats``), a side's
 image before the end of its stretch by all it depends on (``_mix_key``); the filters' steps by digests (``_node_sig``),
@@ -66,6 +73,38 @@ class MixRendering:
         return (node["pid"], self.provider.version((pe.FUSION, node["pid"])), tuple(node["fusion"]["roles"]),
                 node["fusion"].get("balance"),
                 tuple((r, self._struct(c)) for r, c in sorted(pf.mix_kids(node).items())))
+
+    @staticmethod
+    def _per_filter(lay: dict, root: str) -> bool:
+        """Whether the mix at ``root`` makes its colours per filter (its description says so, it reads no nested
+        combination: its leaves are its own filters)."""
+        if root != "starless":
+            return False
+        node = pe.mix_at(lay, root)
+        return node is not None and node["fusion"].get("colours") == "per_filter" and not pf.mix_kids(node)
+
+    def _pf_sky(self, lay, root, canvas, draft: bool = False, level: int = 0) -> tuple[np.ndarray, float]:
+        """(the matrix on the shown filters' sky levels (3,), the grey the sky is shown at: render/simple.filter_sky) of
+        a mix made per filter: its filters' sky levels through their curves, through the mix (its hues, its
+        intensities); a filter whose eye is off adds no sky."""
+        from ..render.simple import filter_curve, filter_sky
+        f = pe.mix_at(lay, root)["fusion"]
+        st = self._fusion_stats(lay, root, canvas, draft, level)["filters"]
+        s = self.provider.fusion_settings(lay)
+        adj = f.get("stretches") or {}
+        roles = [r for _p, r, _k in self._leaves(lay, root)]
+        skies = np.asarray([filter_curve(st[i], s, adj.get(r))[3] for i, r in enumerate(roles)])
+        mat = np.asarray(f["matrix"], np.float64) * np.asarray([float(f["weights"].get(r, 1.0)) for r in roles])[None]
+        shown = np.asarray([(lay.get("shown") or {}).get(pf.child(root, r), True) for r in roles], np.float64)
+        return mat @ (skies * shown), filter_sky(mat, skies)
+
+    def _pf_end(self, lay, root, y, canvas, draft: bool = False, level: int = 0):
+        """The end of a mix (3, h, w) after its matrix: made per filter, ``per_filter_end``; else clipped at 0."""
+        if not self._per_filter(lay, root):
+            return y.clamp(min=0)
+        from ..render.simple import per_filter_end
+        off, sky = self._pf_sky(lay, root, canvas, draft, level)
+        return per_filter_end(y, off, sky, self.provider.fusion_settings(lay))
 
     def _mix_plain(self, lay: dict, own: list, root: str) -> bool:
         """A mix whose nodes are all shown, none with a filter or a mask: its picture is the one the engine makes."""
@@ -132,9 +171,11 @@ class MixRendering:
             lin, valid = self._leaf_lin(lay, root, at, (0, 0, W, H), canvas)
             x = self._lin_mix(lay, root, lin)
             hit = image_stats(x, valid if valid.any() else np.ones_like(valid))
-            from ..render.simple import FLOOR_BOX, sky_floor
+            from ..render.simple import FLOOR_BOX, filter_stats, sky_floor
             L = 0.2126 * x[0] + 0.7152 * x[1] + 0.0722 * x[2]       # the darkest sky, for the Black point setting
             hit["lum"]["floor"] = sky_floor(L, valid if valid.any() else np.ones_like(valid), FLOOR_BOX / 2 ** at)
+            if self._per_filter(lay, root):                         # each filter's own, for its own curve
+                hit["filters"] = filter_stats(lin, valid, FLOOR_BOX / 2 ** at)
             self._fstats[key] = hit
             while len(self._fstats) > 16:
                 self._fstats.pop(next(iter(self._fstats)))
@@ -155,9 +196,11 @@ class MixRendering:
         side's, the engine's picture of the stars."""
         node = pe.mix_at(lay, root)
         if root == "starless":
+            f = node["fusion"]
+            per = ("per filter", repr(sorted((f.get("stretches") or {}).items()))) if self._per_filter(lay, root) else ()
             return self._key_of(lay, "starless", level, box, canvas, {}) + (
                 pe._stretch_reads(self.provider.fusion_settings(lay)), self._struct(node)) + (
-                ("draft",) if draft else ())
+                ("draft",) if draft else ()) + per
         return (self._key_of(lay, "stars", level, box, canvas), pe.nest_core(node), self._struct(node))
 
     def _key_of(self, lay, path, level, box, canvas, sliders=None) -> tuple:
@@ -191,7 +234,15 @@ class MixRendering:
         x = torch.from_numpy(self._lin_mix(lay, root, lin))
         vf = torch.from_numpy(valid.astype(np.float32))
         out = torch.empty((n + 2, h, w), dtype=torch.float32)
-        if root == "starless":
+        if root == "starless" and self._per_filter(lay, root):
+            # each filter through its own curve (render/simple.stretch_filters): no factor
+            from ..render.simple import stretch_filters
+            st = self._fusion_stats(lay, root, canvas, draft, level)
+            roles = [r for _p, r, _k in self._leaves(lay, root)]
+            out[:n], _skies = stretch_filters(L, st["filters"], self.provider.fusion_settings(lay),
+                                              pe.mix_at(lay, root)["fusion"].get("stretches"), roles)
+            F = torch.ones_like(vf)
+        elif root == "starless":
             st = self._fusion_stats(lay, root, canvas, draft, level)
             F, c0 = SimpleRenderEngine.colour_factor(x, st, self.provider.fusion_settings(lay))
             torch.sub(L, float(c0), out=out[:n])
@@ -212,7 +263,7 @@ class MixRendering:
 
     def _c0(self, lay, root, canvas, draft: bool = False, level: int = 0) -> float:
         """The black point the stretch subtracts (the starless side's; the stars side's has none of its own)."""
-        if root != "starless":
+        if root != "starless" or self._per_filter(lay, root):
             return 0.0
         from ..render.simple import _anchors
         return float(_anchors(self._fusion_stats(lay, root, canvas, draft, level)["lum"])[0])
@@ -308,7 +359,7 @@ class MixRendering:
         T, leaf, one, c0, vf = self._pass(lay, root, level, abox, canvas, cache, draft)
         rec: dict = {}
         y, _pre = self._eval(lay, pe.mix_at(lay, root), root, leaf, one, c0, None, rec)
-        y = y.clamp(min=0)
+        y = self._pf_end(lay, root, y, canvas, draft, level)
         return y, vf, rec
 
     def _fusion_rgb(self, lay, level, abox, canvas, cache, draft: bool = False) -> np.ndarray:
@@ -463,7 +514,8 @@ class MixRendering:
                     memo[path] = comp.layer_rgb(pe.sub_layer(lay, root), level, abox, canvas, cache, draft, check)
                 else:
                     y, _pre = comp._eval(lay, pe.mix_at(lay, path), path, leaf, one, c0, None)
-                    memo[path] = comp._mix_end(lay, "stars" if stars else "starless", y.clamp(min=0), vf.numpy())
+                    y = comp._pf_end(lay, root, y, canvas, draft, level) if path == root else y.clamp(min=0)
+                    memo[path] = comp._mix_end(lay, "stars" if stars else "starless", y, vf.numpy())
             return memo[path]
 
         class Hook:
@@ -533,7 +585,7 @@ class MixRendering:
                 self.layer_rgb(pe.sub_layer(lay, "stars"), level, abox, canvas, cache, draft, check))).permute(2, 0, 1)
             y0, _p = self._eval(lay, node, root, leaf, one, c0, None)
             y = E + y - y0
-        y.clamp_(min=0)
+        y = self._pf_end(lay, root, y, canvas, draft, level)
         return y, vf.numpy()
 
     def _side_sources(self, lay, sub, side, x, got, level, abox, canvas, cache, draft: bool = False) -> dict:

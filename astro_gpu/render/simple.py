@@ -387,9 +387,9 @@ _NOISE_W = np.exp(-0.5 * _NOISE_Z ** 2) / np.exp(-0.5 * _NOISE_Z ** 2).sum()
 
 def stretch_filters(planes: torch.Tensor, fstats: list[dict], s, adjust: dict | None = None,
                     roles=None) -> tuple[torch.Tensor, list[float]]:
-    """((n, h, w) each filter through its own curve (``filter_curve``) minus the level its sky lands at; the skies'
-    levels): the first half of ``per_filter``, which Post's mix of a combination's filters takes as its planes
-    (client/postmix.py). ``adjust``: {role: the filter's own adjustments}, ``roles`` naming the planes."""
+    """((n, h, w) each filter through its own curve (``filter_curve``); its sky's mean level): the first half of
+    ``per_filter``, which Post's mix of a combination's filters takes as its planes (client/postmix.py). ``adjust``:
+    {role: the filter's own adjustments}, ``roles`` naming the planes."""
     out = torch.empty_like(planes)
     skies = []
     for k in range(planes.shape[0]):
@@ -398,7 +398,6 @@ def stretch_filters(planes: torch.Tensor, fstats: list[dict], s, adjust: dict | 
         torch.sub(planes[k], b, out=out[k])
         out[k].div_(hi - b).clamp_(0, 1)
         out[k] = mtf(out[k], m)
-        out[k].sub_(sky)
         skies.append(sky)
     return out, skies
 
@@ -416,11 +415,13 @@ def filter_sky(mat: np.ndarray, skies) -> float:
 LUM_ROW = (0.2126, 0.7152, 0.0722)
 
 
-def per_filter_end(y: torch.Tensor, sky: float, s) -> torch.Tensor:
-    """The end of a mix of filters stretched apart, before ``finish``: ``y`` (3, h, w), the matrix on the filters'
-    signal above their skies (``stretch_filters``), plus the sky's grey (``filter_sky``); under 0 clipped, a pixel over 1
-    divided by its largest channel (its colour kept), then the faint tones around that sky."""
-    y = (y + sky).clamp(min=0)
+def per_filter_end(y: torch.Tensor, offset, sky: float, s) -> torch.Tensor:
+    """The end of a mix of filters stretched apart, before ``finish``: ``y`` (3, h, w), the matrix on the stretched
+    filters (``stretch_filters``), minus ``offset`` (3,), the matrix on their skies' levels, so that each filter adds
+    its signal above its sky; plus the sky's grey (``filter_sky``); under 0 clipped, a pixel over 1 divided by its
+    largest channel (its colour kept), then the faint tones around that sky."""
+    off = torch.as_tensor(np.asarray(offset, np.float32), device=y.device)
+    y = (y - off[:, None, None] + sky).clamp(min=0)
     y = y / y.amax(0, keepdim=True).clamp(min=1.0)
     if getattr(s, "faint", 0.0):
         y = faint_tones(y, sky, float(s.faint))
@@ -438,7 +439,8 @@ def per_filter(planes: torch.Tensor, fstats: list[dict], mat, s, adjust: dict | 
     M = torch.as_tensor(np.asarray(mat, np.float32), device=planes.device)
     n, h, w = S.shape
     y = (M @ S.reshape(n, -1)).reshape(3, h, w)
-    return per_filter_end(y, filter_sky(np.asarray(mat), skies), s)
+    mat = np.asarray(mat, np.float64)
+    return per_filter_end(y, mat @ np.asarray(skies), filter_sky(mat, skies), s)
 
 
 def _smoothstep(x: torch.Tensor, a: float, b: float) -> torch.Tensor:
