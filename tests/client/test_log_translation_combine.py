@@ -49,6 +49,25 @@ def test_a_recipe_combination_line_in_the_console_does_not_recurse():
     assert RunController.stage_title(me, "combine_recipe") == "combine_recipe"
 
 
+def test_the_color_block_s_per_filter_line_is_in_french_in_the_window_and_in_a_reopened_project(tmp_path):
+    """The Color block's line after a combination made per filter: the engine's log file is in English (as every
+    line of it), the window's Journal says it in French, live or read back from that file."""
+    from astro_gpu.client.logview import last_run_text
+    from astro_gpu.stages.color import PER_FILTER
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "journal.md").write_text(f"## run\n- 2026-11-29 21:04:40 [color] {PER_FILTER}\n",
+                                                  encoding="utf-8")
+    i18n.set_language("fr")
+    try:
+        assert engine_text(PER_FILTER).startswith("pas de balance des couleurs : la combinaison avant ce bloc")
+        out = last_run_text(tmp_path)
+        assert "[color] pas de balance des couleurs" in out and "no colour balance" not in out
+        from astro_gpu.client.panel import COLOR_PER_FILTER
+        assert i18n._(COLOR_PER_FILTER).startswith("Sans effet ici")
+    finally:
+        i18n.set_language("en")
+
+
 def test_a_combination_s_mix_line_is_in_french():
     """The combination's last line (its title, its filters, each one's scale) reaches the French window translated."""
     i18n.set_language("fr")

@@ -173,6 +173,27 @@ def test_a_block_dragged_onto_the_palette_is_removed(world):
     assert "couleur" not in W.m.display_keys(W.m.paths[0])
 
 
+def test_a_color_block_after_colours_made_per_filter_greys_its_settings_with_the_reason(world, monkeypatch):
+    """A Color block whose result came after a combination whose colours are made per filter balanced nothing: its
+    settings are greyed, the reason on hover (no pop-up); with a result of its own, they are editable."""
+    from PySide6.QtWidgets import QAbstractSpinBox, QComboBox
+
+    from astro_gpu.client import graphnode
+    W = world()
+
+    def editors():
+        W.choose(W.block("couleur"))
+        W.settle()
+        return [e for e in W.page.panel.findChildren(QAbstractSpinBox) + W.page.panel.findChildren(QComboBox)
+                if e.objectName() != "recipe" and e.isVisibleTo(W.page.panel)]
+    assert editors() and all(e.isEnabled() for e in editors())
+    monkeypatch.setattr(graphnode, "block_per_filter", lambda s, p, key: key == "couleur")
+    W.page.refresh()
+    eds = editors()
+    assert eds and not any(e.isEnabled() for e in eds)
+    assert all("makes its colours per filter" in e.toolTip() for e in eds)
+
+
 # ---------------------------------------------------------------------------------------------- wires to Post
 def test_a_wire_to_post_is_taken_away_with_del_and_stays_away(world):
     """#52: a workflow's wire to Post can be taken away (Del); a wire taken away stays away (Post gives no layer by

@@ -348,7 +348,9 @@ class CompactRow(SettingRow):
         spec_mark(h, r["kind"] == "new")
         ed = self._editor()
         self.editor = ed                                # the panel gives it the focus back after a rebuild (#24)
-        back = r["changed"] and not r.get("locked")
+        back = r["changed"] and not r.get("locked") and not r.get("off_why")
+        if r.get("off_why"):                            # acts on nothing here: greyed, its reason on hover
+            name.setEnabled(False)
         if isinstance(ed, QComboBox):                 # a choice: its own line, full width, never truncated
             ed.setToolTip(ed.currentText() if ed.isEnabled() else ed.toolTip())
             line = QHBoxLayout()
@@ -356,13 +358,13 @@ class CompactRow(SettingRow):
             line.addWidget(ed, 1)
             line.addWidget(self._back(r, back))
             outer.addLayout(line)
-            self.setToolTip(r.get("help") or "")
+            self.setToolTip(r.get("off_why") or r.get("help") or "")
             return
         ed.setFixedWidth(EDITOR_W)
         h.addWidget(ed)
         h.addWidget(unit_label(r.get("unit") or "", unit_w))
         h.addWidget(self._back(r, back))
-        self.setToolTip(r.get("help") or "")
+        self.setToolTip(r.get("off_why") or r.get("help") or "")
 
     def _back(self, r, shown: bool) -> QPushButton:
         rb = icon_only(QPushButton(), "reset", _("Back to the suggested value: {v}").format(
@@ -518,6 +520,8 @@ class Details(QFrame):
                 v=fmt(r.get("result_value"), r["type"], r.get("choices"))), "warn", wrap=True))
         if r.get("locked"):
             self.v.addWidget(label(_("Set by the options of the workflow."), "small", wrap=True))
+        if r.get("off_why"):
+            self.v.addWidget(label(r["off_why"], "warn", wrap=True))
         if r["kind"] == "new" and prefs.spec():
             self.v.addWidget(label("◇ " + _("Not in the engine yet."), "small"))
         self.show()
@@ -560,6 +564,11 @@ class KindDrop(QObject):
 
 #: a block of the combination family with nothing wired into it: why its Adjust is greyed
 ADJUST_UNWIRED = "Wire its inputs first: Adjust shows them combined"
+#: a Color block after a combination whose colours are made per filter (stages/color.PER_FILTER): why its settings are
+#: greyed
+COLOR_PER_FILTER = ("No effect here: the combination before this block makes its colours per filter, from the filters' "
+                    "curves and hues, so this block balances nothing. Set the combination's Colours to Measured "
+                    "(Adjust on the combination) to calibrate the colours here")
 
 
 class Panel(QWidget):
@@ -1763,7 +1772,9 @@ class Panel(QWidget):
                                       "adjusted in a Combine layers block, or each as a layer of Post."),
                                     "small", wrap=True))
         else:
-            self.settings(p, sk, groups, extra)
+            from .graphnode import block_per_filter
+            off = _(COLOR_PER_FILTER) if k == "couleur" and block_per_filter(self.s, p, k) else ""
+            self.settings(p, sk, groups, extra, off)
         self.bv.addStretch(1)
 
     # ------------------------------------------------------------ the block's draft (blockdraft.py)
@@ -2619,9 +2630,13 @@ class Panel(QWidget):
                        for g, rs in step_settings(s, p, "demi_piles")]
         return groups
 
-    def settings(self, p, k, groups=None, extra_hidden=0):
+    def settings(self, p, k, groups=None, extra_hidden=0, off_why=""):
+        """The block's settings in their groups; ``off_why``: why none of them acts on its result now (each row greyed,
+        the reason on hover)."""
         s = self.s
         groups = self._groups(p, k) if groups is None else groups
+        if off_why:
+            groups = [(g, [{**r, "off_why": off_why} for r in rs]) for g, rs in groups]
         if settings_loading(s, p, k) and not groups:
             err = next((s.params_error(p, st) for st in needed_stages(s, p, k) if s.params_error(p, st)), "")
             self.bv.addWidget(label(_("Settings unreadable: {why}").format(why=err) if err else

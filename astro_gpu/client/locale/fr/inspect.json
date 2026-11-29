@@ -352,6 +352,7 @@
   "Moved: {what}": "Modifiés : {what}",
   "Every setting at its default": "Tous les réglages à leur valeur par défaut",
   "Wire its inputs first: Adjust shows them combined": "Reliez d'abord ses entrées : Ajuster les montre combinées",
+  "No effect here: the combination before this block makes its colours per filter, from the filters' curves and hues, so this block balances nothing. Set the combination's Colours to Measured (Adjust on the combination) to calibrate the colours here": "Sans effet ici : la combinaison avant ce bloc fait ses couleurs par filtre, d'après les courbes et les teintes des filtres, ce bloc n'équilibre donc rien. Mettez les Couleurs de la combinaison sur Mesurées (Ajuster sur la combinaison) pour calibrer les couleurs ici",
   "Opens Combine layers in Inspect: how the stars go back, the stretch and each setting, tried as a draft on the image": "Ouvre Combiner calques dans Inspection : comment les étoiles reviennent, l'étirement et chaque réglage, essayés en brouillon sur l'image",
   "The workflow whose stars this block puts back": "Le workflow dont ce bloc remet les étoiles"
 }

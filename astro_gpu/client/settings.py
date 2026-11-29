@@ -785,7 +785,8 @@ class SettingRow(QFrame):
     def _editor(self):
         r = self.r
         typ, cur = r["type"], r["value"]
-        off = r["kind"] == "new" or bool(r.get("locked"))            # ◇ settings and what the options set: shown, not editable
+        # ◇ settings, what the options set, a setting that acts on nothing here (``off_why``): shown, not editable
+        off = r["kind"] == "new" or bool(r.get("locked")) or bool(r.get("off_why"))
         if r.get("choices"):
             e = QComboBox()
             for val, shown in r["choices"]:
@@ -865,5 +866,5 @@ class SettingRow(QFrame):
         if off:
             e.setEnabled(False)
             e.setToolTip("◇ " + _("Not in the engine yet.") if r["kind"] == "new" else
-                         _("Set by the options of the workflow."))
+                         r.get("off_why") or _("Set by the options of the workflow."))
         return e
