@@ -124,6 +124,28 @@ def test_the_crop_page_of_an_image_row_opens_on_its_file(qapp, tmp_path):
     assert changes[-1] == {"kind": "params", "items": [("image", "zone", [10, 20, 110, 220])]}
 
 
+def test_the_panel_of_a_crop_says_its_zone(qapp):
+    """The tester's Crop after an Image: the settings panel stayed empty. It says the zone kept and where it is
+    drawn."""
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+
+    from astro_gpu.client.panel import Panel
+    host = QWidget()
+    zone = [[10, 20, 110, 220]]
+    fake = SimpleNamespace(s=SimpleNamespace(p=None, param_value=lambda p, st, n: zone[0]), bv=QVBoxLayout(host),
+                           group_title=QLabel, tune=True, openTune=None)
+    Panel.crop_zone(fake, SimpleNamespace(pid=1))
+    texts = " ".join(w.text() for w in host.findChildren(QLabel))
+    assert "x 10–110, y 20–220 (100 × 200 px)" in texts and "Draw the zone on the image" in texts
+    zone[0] = None
+    host2 = QWidget()
+    fake.bv = QVBoxLayout(host2)
+    Panel.crop_zone(fake, SimpleNamespace(pid=1))
+    assert "whole field" in " ".join(w.text() for w in host2.findChildren(QLabel))
+
+
 def test_the_crop_page_is_built_when_its_frame_comes(qapp):
     """The night test pass: the Crop page stayed on "Reading the results…": the frame came, but only a tab of pictures
     was built again."""

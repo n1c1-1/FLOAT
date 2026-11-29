@@ -1596,6 +1596,26 @@ class Panel(QWidget):
                 self.bv.addWidget(b, 0, Qt.AlignLeft)
         self.bv.addStretch(1)
 
+    def crop_zone(self, p):
+        """The Crop block's setting, its zone: where it is (in pixels of the image, or of the stack's reference
+        frame), and where it is drawn (the image in Inspect)."""
+        from .cropedit import image_source
+        image = bool(image_source(self.s.p, p.pid))
+        zone = self.s.param_value(p, "image" if image else "stack", "zone")
+        whole = _("whole image") if image else _("whole field")
+        text = whole if not zone else _("x {x0}–{x1}, y {y0}–{y1} ({w} × {h} px)").format(
+            x0=zone[0], x1=zone[2], y0=zone[1], y1=zone[3], w=zone[2] - zone[0], h=zone[3] - zone[1])
+        self.bv.addWidget(self.group_title(_("Zone")))
+        self.bv.addWidget(kv([(_("Kept zone"), text)], pad=10))
+        if not self.tune:
+            b = QPushButton(_("Draw zone…"))
+            b.setToolTip(_("Opens the block in Inspect: draw the zone to keep on the image"))
+            b.clicked.connect(self.openTune.emit)
+            self.bv.addWidget(b, 0, Qt.AlignLeft)
+        else:
+            self.bv.addWidget(label(_("Draw the zone on the image at the left."), "dim", wrap=True))
+        self.bv.addSpacing(6)
+
     def block(self, node):
         s = self.s
         p = s.path if s.path in node.paths else node.paths[0]
@@ -1701,6 +1721,8 @@ class Panel(QWidget):
             b.clicked.connect(self.openTune.emit)
             self.bv.addWidget(b, 0, Qt.AlignLeft)
             self.bv.addSpacing(6)
+        if k == "crop":
+            self.crop_zone(p)
         sk = node.ref                                  # a session's block: that session's settings (issue #43)
         groups = draft.groups(p) if draft is not None else self._groups(p, sk)   # the draft's method's settings
         units = [r.get("unit") for _t, rs in groups for r in rs]          # hidden rows too: the column stays put
