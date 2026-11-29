@@ -1,6 +1,14 @@
 {
  "the image file carries a plate solution: centre RA {} Dec {}, {}\"/px; taken, checked on the Gaia stars": "le fichier image porte une solution astrométrique : centre AD {} Dec {}, {}\"/px ; reprise, vérifiée sur les étoiles Gaia",
  "sky removed (level, noise): {}": "ciel retiré (niveau, bruit) : {}",
+
+ "H-beta: {0} of {1} to {2} (the dust-free default: {3})": "H-bêta : {0} de {1} vers {2} (valeur sans poussière : {3})",
+ "H-beta: {0} of {1} to {2} (the user's; the dust-free default {3}: {4})": "H-bêta : {0} de {1} vers {2} (valeur choisie ; valeur sans poussière {3} : {4})",
+
+ "486 nm in neither {} ({} nm) nor {} ({} nm): no H-beta": "486 nm dans ni {} ({} nm) ni {} ({} nm) : pas de H-bêta",
+ "486 nm in {}: {} x {} / {} nm (the widths of {} and {}) x ({} / {} nm, their pivots)^2 / {}, channels in F_nu": "486 nm dans {} : {} x {} / {} nm (les largeurs de {} et {}) x ({} / {} nm, leurs pivots)^2 / {}, canaux en F_nu",
+ "486 nm in {}: the channels are in camera counts, units unknown, so the widths could not be used: {} / {}": "486 nm dans {} : les canaux sont en comptes de caméra, unités inconnues, les largeurs n'ont pas pu servir : {} / {}",
+ "the filters' widths unknown: equal widths, {} / {} to {}": "largeurs des filtres inconnues : largeurs égales, {} / {} vers {}",
  "the file's plate solution is {}\" off the Gaia stars ({} stars agree): moved onto them": "la solution astrométrique du fichier est à {}\" des étoiles Gaia ({} étoiles concordent) : recalée sur elles",
  "{} of the {} Gaia stars of the field fall on a star of the image": "{} des {} étoiles Gaia du champ tombent sur une étoile de l'image",
  "{} of the {} Gaia stars of the field fall on a star of the image, {} px apart (median)": "{} des {} étoiles Gaia du champ tombent sur une étoile de l'image, à {} px (médiane)",

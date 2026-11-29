@@ -2758,9 +2758,19 @@ def show_error(t, v, tb, window=None):
         return
     _crash_open = True
     try:
-        box = QMessageBox(QMessageBox.Critical, APP_NAME, _("The program hit an unexpected error. The details below "
-                                                            "help to find it."))
-        box.setDetailedText(text[-3000:])
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPlainTextEdit, QVBoxLayout
+        box = QDialog(window)                           # the app's own colours, resizable, the details scroll
+        box.setWindowTitle(APP_NAME)
+        box.resize(820, 460)
+        lay = QVBoxLayout(box)
+        lay.addWidget(label(_("The program hit an unexpected error. The details below help to find it."), wrap=True))
+        details = QPlainTextEdit(text)
+        details.setReadOnly(True)
+        details.setLineWrapMode(QPlainTextEdit.NoWrap)
+        lay.addWidget(details, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok)
+        buttons.accepted.connect(box.accept)
+        lay.addWidget(buttons)
         box.exec()
     finally:
         _crash_open = False

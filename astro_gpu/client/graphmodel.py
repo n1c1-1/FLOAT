@@ -39,7 +39,7 @@ from ..graphcore.operations import apply_many, new_view, normalise, owned_stages
 from ..graphcore.shapes import Result
 from . import journal
 from .graphnode import BlockMap
-from .i18n import _, quoted
+from .i18n import _, number, quoted
 
 #: the model's own name of a graph block kind that is not a node of its own engine name
 _VIEW_OF_NAME = {"combine": "fusion", "session": "session", "calibration": "calibration", "image": "image",
@@ -2827,7 +2827,8 @@ class GraphEditing:
         if combos.stage(b) != recipes.RECIPE_STAGE:
             return {}
         vals = (b.params.get(recipes.RECIPE_STAGE) or {}).get("values") or {}
-        out = {n: {**q, "value": vals.get(n, q["default"])} for n, q in combos.parameters(b).items()}
+        out = {n: {**q, "value": vals.get(n, q["default"]), "at_default": vals.get(n, q["default"]) == q["default"]}
+               for n, q in combos.parameters(b).items()}
         auto = [n for n, q in out.items() if q["default"] == "auto"]
         if auto:
             # a default its operation works out (the H-beta share, from the inputs' filters): shown as its value
@@ -2837,9 +2838,14 @@ class GraphEditing:
             got = hbeta_of(type("P", (), {"values": vals, "bands": (c[2] if c else {}).get("bands") or {}})(), spec,
                            spec["output"]["matrix"]) if spec["output"].get("hbeta_line") else None
             for n in auto:
-                if got is not None and out[n]["value"] == "auto":
-                    out[n]["value"] = round(got["default"], 3)
-                    out[n]["default"] = out[n]["value"]
+                if got is not None:                 # the default is the worked-out value, whatever the setting now is
+                    if out[n]["value"] == "auto":
+                        out[n]["value"] = round(got["default"], 3)
+                    out[n]["default"] = round(got["default"], 3)
+                if got is not None:                 # which filter receives it, and the value worked out
+                    out[n]["note"] = _("Goes to the {channel} channel (486 nm falls in its filter); the default worked "
+                                       "out for these filters is {value}.").format(
+                        channel=_("green") if got["row"] == 1 else _("blue"), value=number(got["default"], 3))                         if got["default"] > 0 else _("No filter holds 486 nm: the default is 0.")
         return out
 
     def set_recipe_value(self, p, name: str, value) -> bool:

@@ -1218,7 +1218,8 @@ class Panel(QWidget):
         if st_recipe.get("newer"):                       # the application's recipe is newer: said, applied on a click
             up = QPushButton(_("Update recipe"))
             up.setToolTip(_("The application has version {new} of this recipe; this project keeps version {old} until "
-                            "you update it. Its results will then be outdated.").format(
+                            "you update it. The block will then be Outdated: run it to compute it with the new recipe."
+                            ).format(
                 new=st_recipe.get("folder"), old=st_recipe.get("project")))
             up.clicked.connect(lambda: self._recipe_change(lambda: s.update_recipe(p)))
             acts.addWidget(up)
@@ -1371,9 +1372,17 @@ class Panel(QWidget):
             text = _(q.get("label") or name)
             lab = label(text, None)
             tip = _(q["help"]) if q.get("help") else ""
+            if q.get("note"):
+                tip = tip + "\n" + q["note"] if tip else q["note"]
             lab.setToolTip(tip)
             row.addWidget(lab, 1)
             shown = self.draft_recipe(name, q["value"])      # the block's draft, at once
+            at_default = q.get("at_default", True)
+            for c in self._draft_entries():
+                if c["kind"] == "recipe" and c["name"] == name:
+                    at_default = c["value"] is None
+            if shown is None:                                # a draft back to the default
+                shown = q["default"]
             if "choices" in q:
                 w = QComboBox()
                 for c in q["choices"]:
@@ -1384,13 +1393,20 @@ class Panel(QWidget):
             else:
                 w = DoubleSpinBox()
                 w.setRange(float(q.get("min", -1e6)), float(q.get("max", 1e6)))
-                w.setDecimals(decimals_shown(shown, 2))
+                w.setDecimals(decimals_shown(shown, 3))
                 w.setSingleStep(float(q.get("step") or 1.0))
                 w.setValue(float(shown))
                 on_edited(w, lambda n=name, b=w, v=float(q["value"]), sh=float(shown), lb=text:
-                          b.value() != sh and self.propose_recipe(n, b.value(), v, lb, number(v), number(b.value())))
+                          b.value() != sh and self.propose_recipe(n, b.value(), v, lb, number(v, 3), number(b.value(), 3)))
             w.setToolTip(tip)
             row.addWidget(w)
+            if "choices" not in q:                           # the ↺ of the other numeric settings (_back)
+                rb = icon_only(QPushButton(), "reset", _("Back to the suggested value: {v}").format(
+                    v=number(float(q["default"]), 3)), 16, box=BACK_W)
+                rb.clicked.connect(lambda _c=False, n=name, v=float(q["value"]), d=float(q["default"]), lb=text,
+                                   ok=q.get("at_default", True): self.propose_recipe(
+                                       n, None, None if ok else v, lb, number(v, 3), number(d, 3)))
+                row.addWidget(retain(rb, not at_default))
             self.bv.addLayout(row)
 
     def propose_recipe(self, name, value, applied, text, old, new):

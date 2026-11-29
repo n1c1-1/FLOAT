@@ -207,6 +207,10 @@ PATTERNS: list[tuple[re.Pattern, str, tuple]] = [
         (r"^(.+): tile (\d+) of (\d+)$", "{0}: tile {1} of {2}", (0,)),
         (r"^measuring the calibration frames (\d+)/(\d+)$", "measuring the calibration frames {0}/{1}", ()),
         (r"^white balance on (\d+) stars$", "white balance on {0} stars", ()),
+        (r"^H-beta: (\S+) of (\S+) to (green|blue) \(the dust-free default: (.+)\)$",
+         "H-beta: {0} of {1} to {2} (the dust-free default: {3})", (2, 3)),
+        (r"^H-beta: (\S+) of (\S+) to (green|blue) \(the user's; the dust-free default (\S+): (.+)\)$",
+         "H-beta: {0} of {1} to {2} (the user's; the dust-free default {3}: {4})", (2, 4)),
         (r"^automatic model, ([RGB])$", "automatic model, {0}", ()),
         (r"^(\w+) sky model$", "{0} sky model", ()),
         (r"^channel (.+)$", "channel {0}", ()),
@@ -1316,20 +1320,26 @@ class RunController(QObject):
         """A stage of the run in plain words (``stage_title``); a recipe's combination (stage combine_recipe) by its
         block's name, as the graph names it."""
         if stage == "combine_recipe":
-            j = next((x for x in self.jobs if x.stage == stage), None)
+            j = next((x for x in (self.track.jobs if self.track is not None else []) if x.stage == stage), None)
             if j is not None:
-                return self.block_title(j)
+                name = self._row_title(j)
+                if name:
+                    return name
         return stage_title(self.model, stage)
 
     def block_title(self, j: JobState) -> str:
         """The block a job is part of, named as its row of the run window names it (runs.build_rows): the status bar,
         the window's line and the rows say the same thing (#151: "Output prep", "Gaia catalogues", "Sky gradient", the
         engine's stages folded into the blocks "Color", "Astrometry", "Gradient"). A job in no row: its stage."""
+        return self._row_title(j) or self.stage_title(j.stage)
+
+    def _row_title(self, j: JobState) -> str:
+        """The title of the run window's row that holds a job, '' when it has none."""
         from ..i18n import language
         from ..runs import build_rows
         plan = self.track.plan if self.track is not None else None
         if plan is None:
-            return self.stage_title(j.stage)
+            return ""
         at = (id(plan), language(), tuple(sorted(self.names.items())))
         if self._titles[0] != at:                            # built once per plan and language, not every second
             try:
@@ -1337,7 +1347,7 @@ class RunController(QObject):
                 self._titles = (at, {k: r.title for r in rows if not r.echo for k in r.keys})
             except Exception:  # noqa: BLE001 - a graph that cannot be built now: the stages' own names
                 self._titles = (at, {})
-        return self._titles[1].get(j.key) or self.stage_title(j.stage)
+        return self._titles[1].get(j.key) or ""
 
     def groups(self, plan) -> list[list[str]]:
         """The job keys of each block of the run window (runs.build_rows): what the console and the status line count

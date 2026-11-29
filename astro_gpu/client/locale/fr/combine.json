@@ -109,5 +109,7 @@
   "Stretch": "Étirement",
   "{filter} black": "Noir {filter}",
   "{filter} stretch": "Étirement {filter}",
-  "S-H-O": "S-H-O"
+  "S-H-O": "S-H-O",
+  "Goes to the {channel} channel (486 nm falls in its filter); the default worked out for these filters is {value}.": "Va au canal {channel} (486 nm tombe dans son filtre) ; la valeur par défaut calculée pour ces filtres est {value}.",
+  "No filter holds 486 nm: the default is 0.": "Aucun filtre ne contient 486 nm : la valeur par défaut est 0."
 }

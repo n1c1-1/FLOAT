@@ -22,3 +22,28 @@ def test_sky_removed_and_neutralisation_lines_are_in_french():
         assert "neutralisation du fond" in out and "fusion's" not in out
     finally:
         i18n.set_language("en")
+
+
+def test_hbeta_line_is_in_french_whole():
+    i18n.set_language("fr")
+    try:
+        out = engine_text("H-beta: 0.64 of Ha to green (the dust-free default: 486 nm in V: 1 x 2.0 / 3.0 nm "
+                          "(the widths of I and V) x (555 / 814 nm, their pivots)^2 / 2.86, channels in F_nu)")
+        assert out.startswith("H-bêta") and "largeurs" in out and "dans V" in out and "green" not in out
+    finally:
+        i18n.set_language("en")
+
+
+def test_a_recipe_combination_line_in_the_console_does_not_recurse():
+    """The console names a recipe's stage by its block's row; a stage no row holds falls back to its title, and the
+    two never call each other for ever (the run ended with an unexpected error)."""
+    from types import SimpleNamespace
+    from astro_gpu.client.services.run import RunController
+    job = SimpleNamespace(stage="combine_recipe", key="k", wf=[1], block="combine_recipe")
+    me = SimpleNamespace(track=SimpleNamespace(plan=None), model=SimpleNamespace(title=lambda s: s),
+                         names={}, _titles=(None, {}))
+    me.track.jobs = [job]
+    me._row_title = lambda j: RunController._row_title(me, j)
+    me.block_title = lambda j: RunController.block_title(me, j)
+    me.stage_title = lambda s: RunController.stage_title(me, s)
+    assert RunController.stage_title(me, "combine_recipe") == "combine_recipe"

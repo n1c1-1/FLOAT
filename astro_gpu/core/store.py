@@ -716,8 +716,9 @@ class Keys:
             return None
 
     def bands(self, wf: int | Workflow) -> dict[str, list[float]]:
-        """{port: [pivot, RMS width] nm} of a combination's inputs whose Image block's file gives its filter's width
-        in its header (stages/combine.file_band; an HST file's PHOTPLAM and PHOTBW): the H-beta share reads them."""
+        """{port: [pivot, RMS width] nm, + 1 when the file's header also calibrates its flux} of a combination's inputs
+        whose Image block's file gives its filter's width in its header (stages/combine.file_band; an HST file's PHOTPLAM
+        and PHOTBW): the H-beta share reads them."""
         from ..stages.combine import file_band
         w = self._wf(wf)
         out = {}
@@ -728,7 +729,8 @@ class Keys:
                 f = ""
             b = file_band(f) if f else None
             if b:
-                out[i["role"]] = b
+                # a third value, 1: the file's header calibrates its flux (F_nu), the units of the H-beta share's formula
+                out[i["role"]] = [*b, 1.0] if self.flux_of(i["pid"]) else b
         return out
 
     def full_scale(self, pid: int) -> float:

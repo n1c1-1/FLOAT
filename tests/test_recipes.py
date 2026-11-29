@@ -336,7 +336,7 @@ def test_hargb_takes_the_continuum_off_the_halpha_by_the_stars_and_adds_the_line
 
 def test_the_hbeta_share_follows_the_filters_widths_and_the_users_setting(tmp_path):
     """The H-alpha line's H-beta goes to the filter that holds 486 nm, scaled by the widths the files' headers give
-    (HST B, V, I: 486 nm is in V, not in B: 65.5 / 36.0 / 2.86 = 0.636 to the green); no filter holds it: none; the
+    (HST B, V, I: 486 nm is in V, not in B: 65.5 / 36.0 x (536 / 806)^2 / 2.86 = 0.28 to the green in F_nu; a / 2.86 in counts); no filter holds it: none; the
     user's H-beta share replaces the dust-free default, in the channel the filters say."""
     from astropy.io import fits
     f = tmp_path / "v.fits"
@@ -345,9 +345,13 @@ def test_the_hbeta_share_follows_the_filters_widths_and_the_users_setting(tmp_pa
     assert np.allclose(C.file_band(f), [535.955, 36.002]) and C.file_band(tmp_path / "plain.fits") is None
     hargb = R.available()[0]["hargb"]
     assert hargb["parameters"]["hbeta"]["default"] == "auto" and R.check(hargb) == hargb
-    hst = {"R": [805.98, 65.47], "G": [535.96, 36.00], "B": [431.74, 29.35], "Ha": [658.40, 3.72]}
-    _r, mat = C.output_matrix(C.RecipeParams(recipe=hargb, bands=hst), hargb)
-    assert mat[0] == [1, 0, 0, 1] and mat[2][3] == 0 and abs(mat[1][3] - 65.47 / 36.00 / 2.86) < 1e-9
+    hst = {"R": [805.98, 65.47, 1.0], "G": [535.96, 36.00, 1.0], "B": [431.74, 29.35, 1.0], "Ha": [658.40, 3.72, 1.0]}
+    _r, mat = C.output_matrix(C.RecipeParams(recipe=hargb, bands=hst), hargb)       # channels in F_nu: dnu = c w / l^2
+    want = 65.47 / 36.00 * (535.96 / 805.98) ** 2 / 2.86
+    assert mat[0] == [1, 0, 0, 1] and mat[2][3] == 0 and abs(mat[1][3] - want) < 1e-9 and abs(want - 0.28) < 0.005
+    counts = {r: v[:2] for r, v in hst.items()}                  # no flux calibration: units unknown, no width correction
+    _r, mat = C.output_matrix(C.RecipeParams(recipe=hargb, bands=counts), hargb)
+    assert mat[2][3] == 0 and abs(mat[1][3] - 1 / 2.86) < 1e-9
     narrow = dict(hst, G=[550.0, 20.0], B=[440.0, 20.0])                  # 486 nm in neither filter
     assert [row[3] for row in C.output_matrix(C.RecipeParams(recipe=hargb, bands=narrow), hargb)[1]] == [1, 0, 0]
     _r, mat = C.output_matrix(C.RecipeParams(recipe=hargb, bands=hst, values={"hbeta": 0.1}), hargb)

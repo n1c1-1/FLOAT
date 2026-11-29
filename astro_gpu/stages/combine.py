@@ -141,13 +141,16 @@ divided by the scale: on the broadband image's scale, a star equal in both.
 The H-beta of the H-alpha line (a recipe's ``hbeta_line`` and ``hbeta_share``, the HaRGB recipe): a region that
 emits H-alpha emits H-beta (486.1 nm) too, at the recombination ratio H-alpha / H-beta = 2.86 (Case B, 10^4 K:
 Osterbrock & Ferland 2006, Astrophysics of Gaseous Nebulae and Active Galactic Nuclei, table 4.4). A line of flux F
-adds F / W to the mean flux density a broadband filter of width W records; so the line added with weight a to the red
-channel brings its H-beta to the channel whose filter holds 486.1 nm with the share a x (W_red / W_that) / 2.86
-(``hbeta_of``). The widths are the filters' own when the image files' headers give them (an HST file's PHOTBW, its
-RMS width, around its PHOTPLAM; a filter holds 486.1 nm within its pivot +- sqrt(3) RMS widths, the rectangle of the
-same RMS width); unknown, the widths are taken equal (a / 2.86) and the H-beta goes to the blue; 486.1 nm in neither
-the green nor the blue filter: no share. Dust lowers the real share (the Balmer decrement): it cannot be measured
-without an H-beta image, so the default is the dust-free value, and the block's setting H-beta share lowers it.
+adds F / dnu to the mean flux density F_nu a broadband filter records (dnu = c x width / wavelength^2): so, with the
+line added with weight a to the red channel, its H-beta reaches the channel whose filter holds 486.1 nm with the share
+a x (W_red / W_that) x (lambda_that / lambda_red)^2 / 2.86 (``hbeta_of``), whatever the scale the line channel has (the
+ratio of what the two filters add is physical). That holds for channels in F_nu: the filters put in one flux system by
+their headers. Channels in camera counts (no flux calibration), their units unknown: a / 2.86, no width correction, and
+the log says so. The widths and the pivots are the filters' own when the image files' headers give them (an HST file's
+PHOTBW, its RMS width, around its PHOTPLAM; a filter holds 486.1 nm within its pivot +- sqrt(3) RMS widths, the
+rectangle of the same RMS width); unknown, the share is a / 2.86 to the blue; 486.1 nm in neither the green nor the
+blue filter: no share. Dust lowers the real share (the Balmer decrement): it cannot be measured without an H-beta
+image, so the default is the dust-free value, and the block's setting H-beta share lowers it.
 
 The stars alone (a second combination reading each filter's stars, the first one their starless images: the
 template Filters full, and "<name> · Stars"): through the hues the stars take the palette's colours, magenta with the
@@ -769,11 +772,18 @@ def hbeta_of(p, spec: dict, mat) -> dict | None:
             default, row = 0.0, 2
             why = (f"486 nm in neither {by_row[1]} ({b[by_row[1]][0]:.0f} nm) nor {by_row[2]} "
                    f"({b[by_row[2]][0]:.0f} nm): no H-beta")
+        elif all(len(b[r]) > 2 for r in (by_row[0], by_row[hold])):
+            # both channels in F_nu: a line adds F / dnu, dnu = c x width / wavelength^2
+            row, to = hold, by_row[hold]
+            (l_red, w_red), (l_to, w_to) = b[by_row[0]][:2], b[to][:2]
+            default = a * w_red / w_to * (l_to / l_red) ** 2 / CASE_B
+            why = (f"486 nm in {to}: {a:g} x {w_red:.1f} / {w_to:.1f} nm (the widths of {by_row[0]} and {to}) x "
+                   f"({l_to:.0f} / {l_red:.0f} nm, their pivots)^2 / {CASE_B}, channels in F_nu")
         else:
-            row, w_red, w_to = hold, b[by_row[0]][1], b[by_row[hold]][1]
-            default = a * w_red / w_to / CASE_B
-            why = (f"486 nm in {by_row[hold]}: {a:g} x {w_red:.1f} / {w_to:.1f} nm (the widths of {by_row[0]} and "
-                   f"{by_row[hold]}) / {CASE_B}")
+            row = hold
+            default = a / CASE_B
+            why = (f"486 nm in {by_row[hold]}: the channels are in camera counts, units unknown, so the widths "
+                   f"could not be used: {a:g} / {CASE_B}")
     else:
         default, row = a / CASE_B, 2
         why = f"the filters' widths unknown: equal widths, {a:g} / {CASE_B} to {by_row[2]}"
