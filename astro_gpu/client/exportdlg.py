@@ -41,7 +41,9 @@ SIZES = {"Full resolution": 0, "Web (2048 px)": 2048, "Web (4096 px)": 4096}
 #: the file each format gives (render/layers.export_rgb): name + suffix
 SUFFIX = {"tiff16": "_16bit.tif", "tiff32f": "_32bit_float.tif", "png16": ".png", "jpeg": ".jpg", "fits32f": ".fits"}
 KNOWN_EXTENSIONS = (".tif", ".tiff", ".jpg", ".jpeg", ".png", ".fits", ".fit")
-KNOWN_ENDINGS = tuple(sorted(list(SUFFIX.values()) + [".tiff", ".jpeg", ".fit"], key=len, reverse=True))
+#: the endings a name loses when the format changes: each format's own, and the plain extensions a name typed ends
+#: with ("M82_FLOAT.tif" in JPEG gave "M82_FLOAT.tif.jpg")
+KNOWN_ENDINGS = tuple(sorted(list(SUFFIX.values()) + [".tif", ".tiff", ".jpeg", ".fit"], key=len, reverse=True))
 
 
 def split_file(text: str) -> tuple[str, str]:
@@ -252,16 +254,19 @@ class ExportDialog(QDialog):
         folder = last.get("folder")
         if folder and not (self.problem_of(folder)):
             key = self.format_key()
-            self.dest.setText(f"{folder}/{slug(self.file_base)}{SUFFIX[key]}")
+            # the name chosen last time, when the user chose one (the default name follows the version shown)
+            name = last.get("name") or slug(self.file_base)
+            self.dest.setText(f"{folder}/{name}{SUFFIX[key]}")
 
     def problem_of(self, folder: str) -> str:
         return "inside" if self.root is not None and inside(Path(folder), self.root / "store") else ""
 
     def _remember(self):
         """Called when an export starts: its choices become the next proposal for this project."""
-        folder, _name = split_file(self.dest.text())
+        folder, name = split_file(self.dest.text())
         job = self.job()
         last = dict(format=job.format, size=job.size, profile=self.prof.currentData(), folder=folder,
+                    name=name if name != slug(self.file_base) else None,
                     history=job.history, layers=job.each_layer, masks=job.masks, card=self.c_card.isChecked())
         for key, box in (("wcs", self.c_wcs), ("grid", self.c_grid), ("names", self.c_names)):
             if box.isEnabled():                          # a format that cannot take it keeps the earlier wish

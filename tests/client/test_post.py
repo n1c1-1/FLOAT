@@ -2579,6 +2579,11 @@ def test_the_export_dialog_follows_the_spec_and_refuses_the_results_folder(expor
         d.dest.setText((s.out / "pic_16bit.tif").as_posix())
         d.fmt.setCurrentIndex(0)
         assert d.job().name == "pic" and d.dest.text().endswith("pic_16bit.tif")
+        # a name typed with a plain extension: only the ending changes with the format (it gave "M82_FLOAT.tif.jpg")
+        d.dest.setText((s.out / "M82_FLOAT.tif").as_posix())
+        assert d.job().name == "M82_FLOAT"
+        d.fmt.setCurrentIndex(d.fmt.findData("jpeg"))
+        assert d.dest.text() == (s.out / "M82_FLOAT.jpg").as_posix()
     finally:
         d.reject()
         d.deleteLater()
@@ -2598,8 +2603,9 @@ def test_the_export_dialog_follows_the_spec_and_refuses_the_results_folder(expor
 
 
 def test_the_export_dialog_proposes_the_last_export_of_the_project(exporting):
-    """The format, size, content and folder of the last export come back at the next opening, per project; a first
-    export proposes TIFF 16-bit in the project's export folder."""
+    """The format, size, content, folder and the name chosen of the last export come back at the next opening, per
+    project (the name chosen became the project's name again: the testers' Hubble pass); a first export proposes TIFF
+    16-bit in the project's export folder."""
     s = exporting
     d = ExportDialog(s.view)
     try:
@@ -2616,8 +2622,16 @@ def test_the_export_dialog_proposes_the_last_export_of_the_project(exporting):
     d = ExportDialog(s.view)
     try:
         assert d.format_key() == "jpeg" and d.size_cb.currentData() == 2048 and d.c_layers.isChecked()
-        assert d.dest.text() == (s.out / "HeartSoul.jpg").as_posix()
+        assert d.dest.text() == (s.out / "pic.jpg").as_posix()
         assert d.go.isEnabled()
+        d.dest.setText((s.out / "HeartSoul.jpg").as_posix())             # the default name again: not kept
+        d._remember()
+    finally:
+        d.reject()
+        d.deleteLater()
+    d = ExportDialog(s.view)
+    try:
+        assert d.dest.text() == (s.out / "HeartSoul.jpg").as_posix()
     finally:
         d.reject()
         d.deleteLater()
