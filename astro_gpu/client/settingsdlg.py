@@ -306,7 +306,7 @@ class SettingsDialog(QDialog):
         limit.valueChanged.connect(lambda _x: self.measure_disks())      # the Cache bar is read against it
         self.row(v, _("Cache limit"), limit, _("GB"), new=True)
         v.addWidget(label(_("Disk use"), "h2"))
-        for key, name, new in (("cache", _("Cache"), False), ("temp", _("Temporary"), True)):
+        for key, name, new in (("cache", _("Cache folder"), False), ("temp", _("Temporary"), True)):
             bar = QProgressBar()
             bar.setRange(0, 1000)
             bar.setTextVisible(False)
@@ -318,10 +318,14 @@ class SettingsDialog(QDialog):
             hl.setContentsMargins(0, 0, 0, 0)
             hl.addWidget(bar, 1)
             hl.addWidget(text)
+            if key == "cache":
+                h.setToolTip(_("Everything in the cache folder: the calibrated frames and the projects' results, in "
+                               "use or not. Clear unused removes only part of it."))
             self.row(v, name, h, new=new)
             self.bars[key] = (bar, text)
-        clean = QPushButton(_("Clear cache"))
-        clean.setToolTip(_("Clear cache of closed projects"))
+        clean = QPushButton(_("Clear unused"))
+        clean.setToolTip(_("Deletes the results that no workflow uses, in closed projects. The calibrated frames and "
+                           "the results in use stay."))
         clean.setEnabled(self.can_clear)
         clean.clicked.connect(lambda: self.clearCache.emit())
         v.addWidget(clean, 0, Qt.AlignLeft)

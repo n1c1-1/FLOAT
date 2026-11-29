@@ -2326,7 +2326,7 @@ class Main(QMainWindow):
         text = plural(len(found), "{size} of results no workflow uses, in {n} closed project. Clear them?",
                       "{size} of results no workflow uses, in {n} closed projects. Clear them?",
                       size=_gb_text(total))
-        if QMessageBox.question(self, _("Clear cache"), text) == QMessageBox.Yes:
+        if QMessageBox.question(self, _("Clear unused"), text) == QMessageBox.Yes:
             self.worker.submit("cache.clear", _clear_closed, [r for r, b in found if b])
 
     # ------------------------------------------------------------ settings, language, spec mode, log
