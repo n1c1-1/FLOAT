@@ -2827,7 +2827,20 @@ class GraphEditing:
         if combos.stage(b) != recipes.RECIPE_STAGE:
             return {}
         vals = (b.params.get(recipes.RECIPE_STAGE) or {}).get("values") or {}
-        return {n: {**q, "value": vals.get(n, q["default"])} for n, q in combos.parameters(b).items()}
+        out = {n: {**q, "value": vals.get(n, q["default"])} for n, q in combos.parameters(b).items()}
+        auto = [n for n, q in out.items() if q["default"] == "auto"]
+        if auto:
+            # a default its operation works out (the H-beta share, from the inputs' filters): shown as its value
+            from ..stages.combine import hbeta_of
+            spec = combos.spec(b)
+            c = self._combination(p.pid)
+            got = hbeta_of(type("P", (), {"values": vals, "bands": (c[2] if c else {}).get("bands") or {}})(), spec,
+                           spec["output"]["matrix"]) if spec["output"].get("hbeta_line") else None
+            for n in auto:
+                if got is not None and out[n]["value"] == "auto":
+                    out[n]["value"] = round(got["default"], 3)
+                    out[n]["default"] = out[n]["value"]
+        return out
 
     def set_recipe_value(self, p, name: str, value) -> bool:
         """A parameter of a combination's recipe (None: back to its default); ValueError saying why it is refused."""

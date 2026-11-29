@@ -1,5 +1,5 @@
-# HaRGB: the red, green and blue filters of a monochrome camera, and its H-alpha filter added to the red (and a little
-# to the blue) once its continuum is taken off.
+# HaRGB: the red, green and blue filters of a monochrome camera, and its H-alpha filter added to the red (and its
+# H-beta to the filter that holds 486 nm) once its continuum is taken off.
 #
 # Sources:
 # - Continuum subtraction, the stellar method: the narrow-band image minus the broadband one scaled by the ratio of
@@ -7,18 +7,24 @@
 #   "standard procedure" of H-alpha imaging, e.g. Koopmann, Kenney & Young 2001, ApJS 135, 125, arXiv:astro-ph/0106335;
 #   the scale is the inverse of Spector, Finkelman & Brosch 2012's wide-to-narrow continuum ratio, MNRAS 419, 2156,
 #   arXiv:1110.5636). The line image is then on the red's scale (a star has the same value in both), so it adds to it.
-# - The recombination: the continuum-subtracted H-alpha added to the red, and 0.2 of it to the blue, the green left
-#   (A. Curry, "Integrating Ha data with continuum subtraction", Telescope Live tutorials: R = Red + Q*HaCS, G = Green,
-#   B = Blue + Q*HaCS*0.2). The source leaves the amount Q to the user; here Q is the H-alpha channel's weight in the
-#   block's channel weights, 1 by default (the line as the H-alpha filter records it on the red's scale).
+# - The recombination: the continuum-subtracted H-alpha added to the red (A. Curry, "Integrating Ha data with
+#   continuum subtraction", Telescope Live tutorials: R = Red + Q*HaCS, G = Green). The source leaves the amount Q to
+#   the user; here Q is the H-alpha channel's weight in the block's channel weights, 1 by default (the line as the
+#   H-alpha filter records it on the red's scale).
+# - Its H-beta: a region that emits H-alpha emits H-beta (486.1 nm) at H-alpha / H-beta = 2.86 (Case B, Osterbrock &
+#   Ferland 2006). A line of flux F adds F / W to a filter of width W, so the line's H-beta goes to the channel whose
+#   filter holds 486.1 nm with the share Q x (W_red / W_that) / 2.86: the widths from the image files' headers, equal
+#   when unknown (Q / 2.86, to the blue); 0 when neither the green nor the blue filter holds 486.1 nm. Dust lowers the
+#   real share and cannot be measured without an H-beta image: the default is the dust-free share, the setting
+#   H-beta share lowers it. Version 1 sent a fixed 0.2 to the blue (the tutorial's B = Blue + Q*HaCS*0.2).
 # - The red, green and blue as the RGB recipe: Siril's linear match to the red, the colour balance by the Color block
 #   after the combination.
 # Every setting is explained in _example.toml.
 
 id = "hargb"
 name = "HaRGB"
-version = 1
-description = "The red, green and blue filters, and the H-alpha filter, its continuum taken off by the red (measured on the stars), added to the red and a fifth of it to the blue."
+version = 2
+description = "The red, green and blue filters, and the H-alpha filter, its continuum taken off by the red (measured on the stars), added to the red, its H-beta to the filter that holds it."
 narrowband = false
 
 [[inputs]]
@@ -37,6 +43,14 @@ type = "mono"
 role = "Ha"
 label = "Hα"
 type = "mono"
+
+# the share of the H-alpha line added as its H-beta: "auto", the dust-free share from the filters' widths
+[parameters.hbeta]
+default = "auto"
+min = 0
+max = 1
+label = "H-beta share"
+help = "The share of the H-alpha line added as its H-beta (486 nm) to the filter that holds it. By default the share without dust (H-alpha / H-beta = 2.86, scaled by the filters' widths); dust lowers it."
 
 [[steps]]
 op = "neutralise_sky"
@@ -59,5 +73,7 @@ scale = "stars"
 channels = ["R", "G", "B", "Ha"]
 matrix = [[1, 0, 0, 1.0],
           [0, 1, 0, 0.0],
-          [0, 0, 1, 0.2]]
+          [0, 0, 1, 0.0]]
+hbeta_line = "Ha"
+hbeta_share = "$hbeta"
 saturation = ["R", "G", "B"]

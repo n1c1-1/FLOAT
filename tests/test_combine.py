@@ -849,7 +849,7 @@ def test_the_balance_reads_in_french_and_leaves_the_keys_of_a_project_that_store
     assert Keys(p).key(f.id, "combine_ho") == before
     f.params["combine_ho"] = {"balance": "signal"}
     assert Keys(p).key(f.id, "combine_ho") != before
-    assert (C.CombineHO.version, C.CombineSHO.version, C.CombineRecipe.version) == ("11", "11", "4")
+    assert (C.CombineHO.version, C.CombineSHO.version, C.CombineRecipe.version) == ("11", "11", "5")
     assert (C.CombineHO.key_label, C.CombineSHO.key_label, C.CombineRecipe.key_label) == ("9", "9", "2")
 
 

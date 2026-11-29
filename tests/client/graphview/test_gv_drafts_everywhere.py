@@ -102,3 +102,22 @@ def test_synthetic_stars_method_and_combine_layers_values_are_drafts(world, monk
     assert not [x for x in W.page.panel.findChildren(ContSlider) if x.isVisibleTo(W.page.panel)]
     assert any(x.objectName() == "adjust" for x in W.page.panel.findChildren(QPushButton))
 
+
+
+def test_the_hargb_hbeta_share_shows_its_dust_free_default(world):
+    """The HaRGB's H-beta share (stages/combine.hbeta_of) opens at its dust-free value: the filters' widths unknown
+    (no image file's header gives them), equal widths, 1 / 2.86 of the H-alpha line."""
+    W = world(workflows=(), filters=("Ha", "OIII"))
+    W.page.show_templates()
+    card = W.page.templates.card("filters_full")
+    card.set_palette("H-O")
+    card.mousePressEvent(None)
+    W.settle()
+    b = next(x for x in W.kinds("combine") if W.graph.blocks[x].params.get("combine_ho") is not None
+             or "ho" in str(W.graph.blocks[x].source))
+    W.m._do([("set_combination_type", {"block": b, "type": "hargb"})])
+    W.settle()
+    W.choose(b)
+    W.settle()
+    sp = [x for x in W.page.panel.findChildren(QDoubleSpinBox) if x.toolTip().startswith("The share of the H-alpha")]
+    assert len(sp) == 1 and abs(sp[0].value() - 0.35) < 1e-9 and sp[0].maximum() == 1.0

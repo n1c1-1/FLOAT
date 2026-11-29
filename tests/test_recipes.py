@@ -296,10 +296,10 @@ def _star_field(H=320, W=320, n=60, seed=7):
     return pts, img
 
 
-def test_hargb_takes_the_continuum_off_the_halpha_by_the_stars_and_adds_the_line_to_red_and_a_fifth_to_blue(tmp_path):
+def test_hargb_takes_the_continuum_off_the_halpha_by_the_stars_and_adds_the_line_to_red_and_its_hbeta_to_blue(tmp_path):
     """The stars have no line: their H-alpha flux is 0.08 of their red (the filters' scale); the nebula is a line the
     red records diluted. The scale is measured on the stars, the stars leave the H-alpha, its line goes to the red
-    and a fifth of it to the blue (Waller 1990; the Telescope Live recombination)."""
+    and, the filters' widths unknown, its H-beta to the blue at the dust-free 1 / 2.86 (Waller 1990; Case B)."""
     H = W = 320
     pts, stars = _star_field(H, W)
     rng = np.random.default_rng(1)
@@ -320,10 +320,11 @@ def test_hargb_takes_the_continuum_off_the_halpha_by_the_stars_and_adds_the_line
     plain = _run(tmp_path, C.CombineRGB, C.CombineRGB.Params(inputs=ins[:3]), "rgb")
     base = np.load(plain / "drz_full.npy")                 # the RGB alone: the same red, green and blue
     line = rgb - base
-    # green untouched, a fifth of the line in blue (up to the skies' levels, measured on another set of sky pixels:
+    # green untouched, the line's H-beta in blue (up to the skies' levels, measured on another set of sky pixels:
     # the sky of the four channels, not of three)
     assert np.abs(line[1]).max() < 1e-4
-    assert np.abs(line[2] - 0.2 * line[0]).max() < 1e-4
+    assert np.abs(line[2] - line[0] / 2.86).max() < 1e-4
+    assert any(isinstance(s, str) and "H-beta: 0.35 of Ha to blue" in s and "widths unknown" in s for s in said)
     on_stars = np.array([line[0][int(round(y)), int(round(x))] for x, y in pts])
     peaks = np.array([base[0][int(round(y)), int(round(x))] for x, y in pts])
     assert np.median(np.abs(on_stars) / peaks) < 0.05                         # the stars are taken off the line
@@ -331,6 +332,30 @@ def test_hargb_takes_the_continuum_off_the_halpha_by_the_stars_and_adds_the_line
     fixed = dict(hargb, steps=[*hargb["steps"][:2], dict(hargb["steps"][2], scale=0.08)])
     out2 = _run(tmp_path, C.CombineRecipe, C.RecipeParams(inputs=ins, recipe=fixed), "fixed", said)
     assert said[-1]["continuum_scale"] == 0.08 and np.load(out2 / "drz_full.npy").shape == rgb.shape
+
+
+def test_the_hbeta_share_follows_the_filters_widths_and_the_users_setting(tmp_path):
+    """The H-alpha line's H-beta goes to the filter that holds 486 nm, scaled by the widths the files' headers give
+    (HST B, V, I: 486 nm is in V, not in B: 65.5 / 36.0 / 2.86 = 0.636 to the green); no filter holds it: none; the
+    user's H-beta share replaces the dust-free default, in the channel the filters say."""
+    from astropy.io import fits
+    f = tmp_path / "v.fits"
+    fits.PrimaryHDU(np.zeros((4, 4), np.float32), header=fits.Header({"PHOTPLAM": 5359.55, "PHOTBW": 360.02})).writeto(f)
+    fits.PrimaryHDU(np.zeros((4, 4), np.float32)).writeto(tmp_path / "plain.fits")
+    assert np.allclose(C.file_band(f), [535.955, 36.002]) and C.file_band(tmp_path / "plain.fits") is None
+    hargb = R.available()[0]["hargb"]
+    assert hargb["parameters"]["hbeta"]["default"] == "auto" and R.check(hargb) == hargb
+    hst = {"R": [805.98, 65.47], "G": [535.96, 36.00], "B": [431.74, 29.35], "Ha": [658.40, 3.72]}
+    _r, mat = C.output_matrix(C.RecipeParams(recipe=hargb, bands=hst), hargb)
+    assert mat[0] == [1, 0, 0, 1] and mat[2][3] == 0 and abs(mat[1][3] - 65.47 / 36.00 / 2.86) < 1e-9
+    narrow = dict(hst, G=[550.0, 20.0], B=[440.0, 20.0])                  # 486 nm in neither filter
+    assert [row[3] for row in C.output_matrix(C.RecipeParams(recipe=hargb, bands=narrow), hargb)[1]] == [1, 0, 0]
+    _r, mat = C.output_matrix(C.RecipeParams(recipe=hargb, bands=hst, values={"hbeta": 0.1}), hargb)
+    assert [row[3] for row in mat] == [1, 0.1, 0]
+    _r, mat = C.output_matrix(C.RecipeParams(recipe=hargb, values={"hbeta": 0.1}), hargb)   # widths unknown: blue
+    assert [row[3] for row in mat] == [1, 0, 0.1]
+    with pytest.raises(C.StageError):
+        C.output_matrix(C.RecipeParams(recipe=hargb, values={"hbeta": 1.5}), hargb)
 
 
 def test_the_continuum_measurement_says_what_it_does_while_it_runs(tmp_path):

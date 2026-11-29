@@ -138,6 +138,17 @@ minus the broadband image times that scale is the line alone (``continuum_scale`
 isolated, unsaturated stars, each with its local sky in an annulus, the median of their ratios). The line is then
 divided by the scale: on the broadband image's scale, a star equal in both.
 
+The H-beta of the H-alpha line (a recipe's ``hbeta_line`` and ``hbeta_share``, the HaRGB recipe): a region that
+emits H-alpha emits H-beta (486.1 nm) too, at the recombination ratio H-alpha / H-beta = 2.86 (Case B, 10^4 K:
+Osterbrock & Ferland 2006, Astrophysics of Gaseous Nebulae and Active Galactic Nuclei, table 4.4). A line of flux F
+adds F / W to the mean flux density a broadband filter of width W records; so the line added with weight a to the red
+channel brings its H-beta to the channel whose filter holds 486.1 nm with the share a x (W_red / W_that) / 2.86
+(``hbeta_of``). The widths are the filters' own when the image files' headers give them (an HST file's PHOTBW, its
+RMS width, around its PHOTPLAM; a filter holds 486.1 nm within its pivot +- sqrt(3) RMS widths, the rectangle of the
+same RMS width); unknown, the widths are taken equal (a / 2.86) and the H-beta goes to the blue; 486.1 nm in neither
+the green nor the blue filter: no share. Dust lowers the real share (the Balmer decrement): it cannot be measured
+without an H-beta image, so the default is the dust-free value, and the block's setting H-beta share lowers it.
+
 The stars alone (a second combination reading each filter's stars, the first one their starless images: the
 template Filters full, and "<name> · Stars"): through the hues the stars take the palette's colours, magenta with the
 H-alpha at a crimson hue, teal with the O III at 180 degrees. A narrow-band filter records a star's continuum in a few
@@ -155,6 +166,7 @@ from __future__ import annotations
 
 import colorsys
 import json
+from functools import lru_cache
 from pathlib import Path
 from typing import ClassVar
 
@@ -198,6 +210,11 @@ BALANCES = ("sky", "signal")
 #: the balance on the signal: the reference's pixels fitted are those above its sky by SIGNAL_SIGMA times its sky
 #: noise, up to SIGNAL_HIGH of its full scale
 SIGNAL_SIGMA, SIGNAL_HIGH = 3.0, 0.92
+#: the H-beta line (nm) and the recombination ratio H-alpha / H-beta, Case B at 10^4 K (module docstring)
+HBETA_NM = 486.1
+CASE_B = 2.86
+#: a recipe parameter's default its operation works out (the H-beta share, from the filters' widths)
+AUTO = "auto"
 
 
 # ---------------------------------------------------------------------------------------------- the shared steps
@@ -579,6 +596,8 @@ def recipe_value(p, spec: dict, name: str):
         if v not in q["choices"]:
             raise StageError(f"{name}: {v!r} is not one of {', '.join(q['choices'])}")
         return v
+    if v == AUTO and q["default"] == AUTO:            # worked out by its operation (the H-beta share: ``hbeta_of``)
+        return v
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         raise StageError(f"{name}: {v!r} is not a number")
     if v < q.get("min", -np.inf) or v > q.get("max", np.inf):
@@ -600,7 +619,76 @@ def output_matrix(p, spec: dict) -> tuple[tuple[str, ...], list[list[float]]]:
             return roles, hue_palette(hues)
         except ValueError as e:
             raise StageError(f"{e}: choose hues around the colour wheel") from None
-    return roles, [[float(get(x)) for x in row] for row in o["matrix"]]
+    mat = [[float(get(x)) for x in row] for row in o["matrix"]]
+    hb = hbeta_of(p, spec, mat)
+    if hb is not None:
+        mat[hb["row"]][roles.index(o["hbeta_line"])] += hb["share"]
+    return roles, mat
+
+
+def file_band(path: str | Path) -> list[float] | None:
+    """[pivot, RMS width] (nm) of the filter an image file's header names: an HST file's PHOTPLAM and PHOTBW (Å);
+    None when the header gives no width (any other file). Reads the header only, once per file state."""
+    try:
+        st = Path(path).stat()
+    except (OSError, TypeError, ValueError):
+        return None
+    return _file_band(str(path), st.st_mtime_ns, st.st_size)
+
+
+@lru_cache(maxsize=64)
+def _file_band(path: str, _mtime: int, _size: int) -> list[float] | None:
+    from .image import _image_header
+    try:
+        hd = _image_header(path)
+        pivot, width = float(hd["PHOTPLAM"]), float(hd["PHOTBW"])
+    except Exception:  # noqa: BLE001 - no FITS, no header or no width: unknown
+        return None
+    return [pivot / 10.0, width / 10.0] if pivot > 0 and width > 0 else None
+
+
+def band_holds(band, nm: float) -> bool:
+    """Whether a filter ([pivot, RMS width], nm) holds a wavelength: within the rectangle of the same RMS width,
+    pivot +- sqrt(3) widths (module docstring, the H-beta)."""
+    return abs(nm - band[0]) <= np.sqrt(3.0) * band[1]
+
+
+def hbeta_of(p, spec: dict, mat) -> dict | None:
+    """The H-beta of a recipe's H-alpha line (module docstring): {"share" (the matrix's coefficient of the line in
+    that channel), "row" (1 green, 2 blue), "auto" (the dust-free default, not the user's), "default" (the dust-free
+    share), "why" (what it is from, for the log)}; None for a recipe without ``hbeta_line``. ``mat``: the recipe's
+    matrix (rows R, G, B), before the share; the filters' widths are the block's ``bands`` ({role: [pivot, RMS
+    width] nm}, read by the project from the image files' headers)."""
+    o = spec["output"]
+    line = o.get("hbeta_line")
+    if not line or o.get("matrix") is None:
+        return None
+    roles = list(o["channels"])
+    k = roles.index(line)
+    a = float(mat[0][k])
+    # the broadband filter of each row: the channel other than the line with the largest coefficient there
+    by_row = [max((r for r in roles if r != line), key=lambda r, i=i: mat[i][roles.index(r)]) for i in range(3)]
+    bands = getattr(p, "bands", None) or {}
+    b = {r: bands.get(r) for r in by_row}
+    if all(b.values()):
+        hold = next((i for i in (2, 1) if band_holds(b[by_row[i]], HBETA_NM)), None)
+        if hold is None:
+            default, row = 0.0, 2
+            why = (f"486 nm in neither {by_row[1]} ({b[by_row[1]][0]:.0f} nm) nor {by_row[2]} "
+                   f"({b[by_row[2]][0]:.0f} nm): no H-beta")
+        else:
+            row, w_red, w_to = hold, b[by_row[0]][1], b[by_row[hold]][1]
+            default = a * w_red / w_to / CASE_B
+            why = (f"486 nm in {by_row[hold]}: {a:g} x {w_red:.1f} / {w_to:.1f} nm (the widths of {by_row[0]} and "
+                   f"{by_row[hold]}) / {CASE_B}")
+    else:
+        default, row = a / CASE_B, 2
+        why = f"the filters' widths unknown: equal widths, {a:g} / {CASE_B} to {by_row[2]}"
+    v = o.get("hbeta_share", AUTO)
+    if isinstance(v, str) and v.startswith("$"):
+        v = recipe_value(p, spec, v[1:])
+    auto = v == AUTO
+    return {"share": default if auto else float(v), "row": row, "auto": auto, "default": default, "why": why}
 
 
 def recipe_output(ctx, p, spec: dict, chans: dict[str, np.ndarray], noise: dict[str, float],
@@ -613,6 +701,12 @@ def recipe_output(ctx, p, spec: dict, chans: dict[str, np.ndarray], noise: dict[
     def get(v):
         return recipe_value(p, spec, v[1:]) if isinstance(v, str) and v.startswith("$") else v
     roles, mat = output_matrix(p, spec)
+    if o.get("hbeta_line") and o["matrix"] is not None:
+        hb = hbeta_of(p, spec, [[float(get(x)) for x in row] for row in o["matrix"]])
+        ctx.log(f"H-beta: {hb['share']:.3g} of {o['hbeta_line']} to {'green' if hb['row'] == 1 else 'blue'} "
+                + (f"(the dust-free default: {hb['why']})" if hb["auto"]
+                   else f"(the user's; the dust-free default {hb['default']:.3g}: {hb['why']})"))
+        ctx.metric("hbeta_share", round(hb["share"], 4))
     if o["hues"] is not None:
         hues = tuple(float(get(h)) for h in o["hues"])
     if o["lightness"] is None:
@@ -654,6 +748,10 @@ class CombinationParams(StageParams):
                        help="The plate solution of the reference row, handed on with the combination's image.")
     weights: dict = P({}, label="Channel weights", level="internal",
                       help="Each channel's weight, after the balance (1: as balanced).")
+    #: set by the project (not keyed: the files' keys stand for their headers): {port: [pivot, RMS width] nm} of the
+    #: inputs whose image file's header gives its filter's width (``file_band``), for the H-beta share (``hbeta_of``)
+    bands: dict = P({}, label="Filter bands", level="internal",
+                    help="The pivot and width of each input's filter, from its image file's header.")
     #: set by the project (not keyed here: the combination's source part of the key holds it, stages/recipes.py): the
     #: recipe copied into the project; empty for a project saved before recipes (its type's frozen recipe)
     recipe: dict = P({}, label="Recipe", level="internal",
@@ -1098,7 +1196,9 @@ class CombineRecipe(Combination):
     # 2: a narrow-band recipe's stars alone come out neutral (the setting Stars), no longer through its hues
     # 3: a recipe's equalisation balances on the signal by default (the setting Balance)
     # 4: on the sky by default again, as the S-H-O block's 11
-    version = "4"
+    # 5: a recipe's H-alpha line brings its H-beta to the channel whose filter holds 486 nm, by the filters' widths
+    #    (the HaRGB recipe 2: the setting H-beta share, where a fixed fifth went to the blue)
+    version = "5"
     key_label = "2"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
     def spec(self, p) -> dict:

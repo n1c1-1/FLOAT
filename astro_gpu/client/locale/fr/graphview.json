@@ -420,7 +420,7 @@
   "{kind} of “{s}” are Common's now · {n} sessions follow them": "{kind} de « {s} » passent au commun · {n} sessions les suivent",
   "HaRGB": "HaRVB",
   "HOO (colour camera dual-band)": "HOO (caméra couleur bi-bande)",
-  "The red, green and blue filters, and the H-alpha filter, its continuum taken off by the red (measured on the stars), added to the red and a fifth of it to the blue.": "Les filtres rouge, vert et bleu, et le filtre H-alpha, son continuum retiré grâce au rouge (mesuré sur les étoiles), ajouté au rouge et pour un cinquième au bleu.",
+  "The red, green and blue filters, and the H-alpha filter, its continuum taken off by the red (measured on the stars), added to the red, its H-beta to the filter that holds it.": "Les filtres rouge, vert et bleu, et le filtre H-alpha, son continuum retiré grâce au rouge (mesuré sur les étoiles), ajouté au rouge, son H-bêta au filtre qui le contient.",
   "A colour camera's dual-band image: H-alpha read from its red, O III from its green and blue, composed as H-alpha in red and O III in green and blue.": "L'image bi-bande d'une caméra couleur : H-alpha lu dans son rouge, O III dans son vert et son bleu, composés avec H-alpha en rouge et O III en vert et bleu.",
   "The colour of the S II filter (on the colour wheel: 0 red, 120 green, 240 blue).": "La couleur du filtre S II (sur le cercle des couleurs : 0 rouge, 120 vert, 240 bleu).",
   "The colour of the O III filter (0 red, 120 green, 240 blue).": "La couleur du filtre O III (0 rouge, 120 vert, 240 bleu).",
