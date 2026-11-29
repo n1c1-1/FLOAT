@@ -122,8 +122,8 @@ class AstrometryParams(StageParams):
     on_failure: str = P("continue", label="If the field is not identified", choices=list(ON_FAILURE),
                         help="What the block does when the stars of the image identify no field of the sky. Continue "
                              "without solution: the run goes on with no plate solution (the block drawn in orange, the "
-                             "reason in its tooltip); the blocks that need one take their own fallback (Color its "
-                             "fallback balance, Gradient its samples without the survey). Stop: the block fails.",
+                             "reason in its tooltip); the blocks that need one take their own fallback (Color no "
+                             "balance, Gradient its samples without the survey). Stop: the block fails.",
                         tip="Continue for a run left alone (a night's run); Stop when only a solved field will do.")
 
     @field_validator("on_failure")
@@ -209,7 +209,7 @@ class Astrometry(Stage):
             if p.on_failure == "stop":
                 raise
             # the declared fallback: done with no plate solution (no wcs.fits); Catalogs and the H-alpha survey say
-            # none, Color takes its fallback balance, Gradient its samples without the survey
+            # none, Color makes no balance, Gradient its samples without the survey
             ctx.out("wcs.fits").unlink(missing_ok=True)
             ctx.metric("solved", False)
             ctx.log(str(e))
@@ -227,8 +227,9 @@ class Astrometry(Stage):
 
         from ..core.wcsread import wcs_of
         from .image import FILE_WCS
-        f = Path(ctx.project.stage_dir("stack")) / FILE_WCS
-        if not f.is_file():
+        try:
+            f = ctx.input("stack", FILE_WCS)
+        except StageError:                               # no solution in the file
             return False
         w = wcs_of(f, celestial=True)
         d = ctx.load("stack", "drz_full.npy", mmap=True)

@@ -53,7 +53,7 @@ class Catalogs(Stage):
         from ..core.imgutil import read_wcs
         if ctx.metric_of("astrometry", "solved") is False:
             # Astrometry went on without a plate solution (its fallback): no star of the field can be placed; the
-            # blocks that read them take their own fallback (Color: its fallback balance)
+            # blocks that read them take their own fallback (Color: no balance)
             ctx.metric("solved", False)
             ctx.log("no plate solution (the field was not identified): no Gaia star placed on the image")
             return
@@ -91,7 +91,7 @@ class Catalogs(Stage):
             if not (Path(ctx.project.stage_dir("stack")) / FILE_WCS).is_file():
                 raise StageError("almost no Gaia star in the field: the astrometric solution is probably wrong")
             # the image file's own solution (Astrometry takes it as it is): a small field may hold few bright stars; the
-            # Color block judges them (its Minimum stars) and takes its fallback balance when they are too few
+            # Color block judges them (its Minimum stars) and makes no balance when they are too few
             ctx.log(f"few Gaia stars in this field ({int(inside.sum())} brighter than G {BRIGHT_G:g}): few stars "
                     "for the colour calibration", "warning")
 

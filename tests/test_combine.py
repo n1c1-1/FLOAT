@@ -520,6 +520,46 @@ def test_the_bounds_of_the_match_are_fractions_of_the_inputs_full_scale(tmp_path
     assert 0.5 < a < 1.0                                                   # the nebulae are 60 and 80 high, the stars none
 
 
+def test_filters_with_a_flux_calibration_in_their_headers_are_put_in_one_flux_system_by_it(tmp_path):
+    """Image files whose headers carry a flux calibration (PHOTFLAM, PHOTPLAM: stages/image.flux_calibration): the
+    linear match puts each filter in the reference's units by it, in F_nu (AB: PHOTFLAM x PHOTPLAM^2), not by a fit;
+    the combination says its colours are calibrated (the Color block after it then fits no stars). One filter
+    without it: the fit, and not calibrated."""
+    ch, _ = _sky_field({"R": 0.0, "G": 0.0, "B": 0.0}, {"R": 0.4, "G": 0.2, "B": 0.2})
+    flam = {"R": 7.07236e-20, "G": 1.955927e-19, "B": 3.1412476e-19}            # the M82 files' I, V and B
+    plam = {"R": 8059.7583, "G": 5359.5547, "B": 4317.4038}
+    ins = []
+    for r in ch:
+        _output(tmp_path / r, np.repeat(ch[r][None], 3, 0))
+        ins.append({"role": r, "channel": "L", "dir": str(tmp_path / r), "pid": 1, "full_scale": 1000.0,
+                    "flux": {"photflam": flam[r], "photplam": plam[r], "to_fnu": flam[r] * plam[r] ** 2}})
+    said = []
+    out = _run(tmp_path, C.CombineRGB, C.CombineRGB.Params(inputs=ins), "flux", said)
+    meta = json.loads((out / "drz_meta.json").read_text(encoding="utf-8"))
+    for r in ("G", "B"):
+        k = flam[r] * plam[r] ** 2 / (flam["R"] * plam["R"] ** 2)
+        assert meta["balance"]["gains"][r] == [pytest.approx(k, rel=1e-6), "header"]
+        assert any(f"{r} put in the units of R by the header flux calibration (AB / F_nu)" in str(x) for x in said)
+    assert meta["flux_calibrated"] is True and not any("matched to R" in str(x) for x in said)
+    ins[2] = {k: v for k, v in ins[2].items() if k != "flux"}                    # B without one
+    out = _run(tmp_path, C.CombineRGB, C.CombineRGB.Params(inputs=ins), "fit")
+    meta = json.loads((out / "drz_meta.json").read_text(encoding="utf-8"))
+    assert meta["balance"]["gains"]["B"][1] == "match" and meta["flux_calibrated"] is False
+
+
+def test_the_image_block_reads_the_flux_calibration_of_its_header(tmp_path):
+    """PHOTFLAM and PHOTPLAM in a FITS image's header: the calibration, its F_nu factor PHOTFLAM x PHOTPLAM^2; none
+    without them."""
+    from astropy.io import fits
+    from astro_gpu.stages.image import flux_calibration
+    h = fits.Header({"PHOTFLAM": 7.07236e-20, "PHOTPLAM": 8059.7583, "PHOTBW": 654.65})
+    fits.PrimaryHDU(np.ones((8, 8), np.float32), header=h).writeto(tmp_path / "i.fits")
+    fits.PrimaryHDU(np.ones((8, 8), np.float32)).writeto(tmp_path / "plain.fits")
+    f = flux_calibration(tmp_path / "i.fits")
+    assert f["photflam"] == pytest.approx(7.07236e-20) and f["to_fnu"] == pytest.approx(7.07236e-20 * 8059.7583 ** 2)
+    assert flux_calibration(tmp_path / "plain.fits") is None
+
+
 def test_a_channel_is_matched_linearly_to_the_reference_on_the_pixels_between_the_bounds():
     """Siril's linear match: the fit ``reference = a * channel + b`` on the pixels where the reference lies in
     [low, high]; a pixel of the reference above the high bound (a bright star) is ignored."""

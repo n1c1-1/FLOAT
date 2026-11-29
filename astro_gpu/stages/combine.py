@@ -811,6 +811,10 @@ class Combination(Stage):
         how, notes, maps = self.balance_of(p, inputs), {}, {}
         skies = self.steps(ctx, spec, inputs, chans, valid_all, tops, how, notes, maps)
         noise = {r: float(n) for r, (_lv, n) in skies.items()}         # each balanced filter's sky noise, unweighted
+        # the filters put in one flux system by their headers' flux calibration alone: the colours are calibrated, the
+        # Color block after the combination fits no stars
+        flux_calibrated = bool(notes) and all(i.get("flux") for i in inputs) and \
+            all(why == "header" for _g, why in notes.values())
         rgb = self.mix_balanced(ctx, p, spec, inputs, chans, skies, tops, valid_all)
         H, W = ref["shape"]
         ctx.save("drz_full.npy", rgb.astype(np.float32))
@@ -824,6 +828,7 @@ class Combination(Stage):
         ctx.save_json("drz_meta.json", {"scale": float(meta.get("drizzle_scale", 1.0)), "source": "fusion",
                                         "kind": spec["id"], "narrowband": spec["narrowband"], "width": W, "height": H,
                                         "sky_neutral": True, "channels": {r: round(t, 4) for r, t in tops.items()},
+                                        "flux_calibrated": flux_calibrated,
                                         # each balanced channel as the linear map of the channels read (``steps``),
                                         # before the weights: Post's combination layer mixes them again from it
                                         "balance": {"how": how,
@@ -872,7 +877,7 @@ class Combination(Stage):
               notes: dict | None = None, maps: dict | None = None) -> dict[str, tuple[float, float]]:
         """The recipe's steps on the channels, in place (``tops``: each channel's scale, 1 over the factor it was
         multiplied by). ``balance``: what an ``equalise`` step does (``BALANCES``). ``notes``, when given, receives
-        each channel's gain and why ({role: (gain, "signal" | "noise" | "sky" | "match")}: the editor's line under a
+        each channel's gain and why ({role: (gain, "signal" | "noise" | "sky" | "match" | "header")}: the editor's line under a
         filter). ``maps``, when given, receives each balanced channel as a linear map of the channels read
         ({role: ({channel: coefficient}, offset)}): every step is linear in the channels (a level taken off, a gain
         and an offset, a channel minus a scaled other), so the balanced channels are these maps of the inputs (Post's
@@ -905,8 +910,22 @@ class Combination(Stage):
                 ref_ch = chans[ref_role]
                 full = float(next(i for i in inputs if i["role"] == ref_role).get("full_scale") or 1.0)
                 low, high = step["low"] * full, step["high"] * full
+                flux = {i["role"]: (i.get("flux") or {}).get("to_fnu") for i in inputs}
                 for role in list(chans):
                     if role == ref_role or (step["channels"] and role not in step["channels"]):
+                        continue
+                    if flux.get(role) and flux.get(ref_role):
+                        # both files carry a flux calibration in their header: the channel is put in the reference's
+                        # flux units by it (AB, F_nu: stages/image.flux_calibration), as the colour images of
+                        # calibrated data are made, not fitted on the reference's pixels (a fit makes the object's
+                        # own colour grey)
+                        a = float(flux[role]) / float(flux[ref_role])
+                        chans[role] = (chans[role] * np.float32(a)).astype(np.float32)
+                        affine(role, float(np.float32(a)))
+                        tops[role] = 1.0 / a
+                        notes[role] = (a, "header")
+                        ctx.log(f"{role} put in the units of {ref_role} by the header flux calibration (AB / F_nu): "
+                                f"x {a:.4g}")
                         continue
                     a, b, used = linear_match(chans[role], ref_ch, valid, low, high)
                     if not a > 0:
@@ -1065,7 +1084,8 @@ class CombineRGB(Combination):
     match_reference = "R"
     saturation_ports = ("R", "G", "B")
     # 3: Siril's linear match to the red instead of a percentile; the stacks' saturation map handed on
-    version = "3"
+    # 4: filters whose files' headers carry a flux calibration are put in one flux system by it, not fitted
+    version = "4"
     key_label = "3"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
 
@@ -1081,7 +1101,8 @@ class CombineLRGB(Combination):
     saturation_ports = ("R", "G", "B")
     # 3: R, G and B linearly matched to L (Siril) instead of percentiles; L's lightness at every pixel, the colour grey
     # under its noise floor (before: the colour's own lightness there); the stacks' saturation map handed on
-    version = "3"
+    # 4: filters whose files' headers carry a flux calibration are put in one flux system by it, not fitted
+    version = "4"
     key_label = "3"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
 
@@ -1098,7 +1119,8 @@ class CombineRecipe(Combination):
     # 2: a narrow-band recipe's stars alone come out neutral (the setting Stars), no longer through its hues
     # 3: a recipe's equalisation balances on the signal by default (the setting Balance)
     # 4: on the sky by default again, as the S-H-O block's 11
-    version = "4"
+    # 5: a linear match of filters whose files' headers carry a flux calibration is made by it, not fitted
+    version = "5"
     key_label = "2"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
     def spec(self, p) -> dict:

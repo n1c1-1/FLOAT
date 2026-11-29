@@ -138,6 +138,30 @@ def _image_header(path: str | Path):
     return hd.copy() if hd is not None else None
 
 
+def flux_calibration(path: str | Path) -> dict | None:
+    """The flux calibration a FITS image's header carries, None when it has none: the inverse sensitivity PHOTFLAM
+    (the flux density F_lambda, erg/s/cm2/Angstrom, of one unit of the image's values: a count rate for a space
+    telescope's drizzled image) and the filter's pivot wavelength PHOTPLAM (Angstrom), the keywords of the Hubble
+    Space Telescope's calibrated products (STScI, ACS and WFC3 Data Handbooks, "Photometric calibration"); PHOTBW, the
+    filter's width, kept when there. ``to_fnu``: what one unit of the values is in F_nu up to a constant (PHOTFLAM x
+    PHOTPLAM^2; F_nu = F_lambda lambda^2 / c), the AB system: a source of flat F_nu has the same value in every filter
+    so scaled, as in the SDSS calibrated fluxes the colour images of Lupton et al. 2004 (PASP 116, 133) are made from."""
+    try:
+        hd = _image_header(path)
+    except Exception:  # noqa: BLE001 - a header that cannot be read carries no calibration
+        return None
+    if hd is None:
+        return None
+    try:
+        flam, plam = float(hd.get("PHOTFLAM") or 0.0), float(hd.get("PHOTPLAM") or 0.0)
+        bw = float(hd.get("PHOTBW") or 0.0)
+    except (TypeError, ValueError):
+        return None
+    if not (flam > 0 and plam > 0 and np.isfinite(flam) and np.isfinite(plam)):
+        return None
+    return {"photflam": flam, "photplam": plam, "photbw": bw, "to_fnu": flam * plam ** 2}
+
+
 def image_plate(path: str | Path, zone: list[int] | None = None):
     """The plate solution in an image file's header (astropy WCS, read by core.wcsread), in the pixels of the image as
     FLOAT reads it: top row first (read_image turns a file stored bottom up), then cut to ``zone`` (left, top, right,
@@ -312,7 +336,9 @@ class ImageSource(Stage):
     # standard, the reference program's stacks), so its key takes the mark too and it is read again
     # 2: the file's plate solution is written beside the image, in its pixels (FILE_WCS): Astrometry starts from it
     # 3: its full scale is written with it ("full_scale": 65535 for values brought from 0-1, else its brightest value)
-    version = "3"
+    # 4: the flux calibration of its header is written with it ("flux", ``flux_calibration``): a combination puts its
+    # filters in one flux system by it
+    version = "4"
     key_label = "1"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
     def run(self, ctx: Context, p: ImageParams) -> None:
@@ -345,9 +371,16 @@ class ImageSource(Stage):
         ctx.save("drz_weight.npy", np.ones((3, H, W), np.float32))
         from .unstretch import colour_line
         said = colour_line(p.path)                     # the colours the header says were calibrated (the Output keeps them)
+        flux = flux_calibration(p.path)
+        if flux is not None:                            # one unit of the values as read (after the factor) in F_nu
+            flux["to_fnu"] /= factor
+            ctx.metric("flux_calibration", True)
+            ctx.log(f"flux calibration in the header: PHOTFLAM {flux['photflam']:.5g}, pivot wavelength "
+                    f"{flux['photplam']:.1f} A")
         ctx.save_json("drz_meta.json", {"scale": 1.0, "source": "image", "file": Path(p.path).name,
                                         "factor": factor, "full_scale": full, "height": H, "width": W} | (
                                            {"colour_calibrated": said} if said else {}) | (
+                                           {"flux": flux} if flux is not None else {}) | (
                                            {"zone": list(p.zone)} if p.zone is not None else {}))
         if said:
             ctx.metric("colour_calibrated", True)

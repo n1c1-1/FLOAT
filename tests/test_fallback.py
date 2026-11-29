@@ -1,5 +1,5 @@
 """The declared fallbacks of the Color and Astrometry blocks: a long run left alone does not stop on a field the stars
-cannot calibrate or identify. Color: "If calibration fails" (Fallback balance | Stop) and "Minimum stars"; Astrometry:
+cannot calibrate or identify. Color: "If calibration fails" (No balance | Stop) and "Minimum stars"; Astrometry:
 "If the field is not identified" (Continue without solution | Stop), and what the blocks after it do without a plate
 solution. The run's state "done with fallback" (core/stage.Context.fallback) is in tests/test_runner2.py and
 tests/client/test_fallback_state.py."""
@@ -108,39 +108,39 @@ def _spectra_installed(monkeypatch, installed: bool):
     monkeypatch.setattr(sirilcat, "locate", lambda *a, **k: {"astro": None, "xp": "extract" if installed else None})
 
 
-# ---------------------------------------------------------------------------------------------- the fallback balance
-def test_the_fallback_balance_makes_the_sky_neutral_and_the_field_stars_white(colour_field):
-    """Background neutralisation then the grey world on the stars: the sky level of each channel, and the factors that
-    make the stars' median colour white (green 1)."""
-    img, xy = colour_field
-    b = cm.fallback_balance(img, 5.0)
-    assert np.allclose(b["background"], SKY, atol=2e-3), b
-    assert b["stars"] >= 100                    # none at the top of the range: every star of the grid away from the edge
-    assert b["k"][1] == 1.0 and abs(b["k"][0] * STAR_RGB[0] - 1) < 0.03 and abs(b["k"][2] * STAR_RGB[2] - 1) < 0.03, b
-    flat = np.full_like(img, 0.1)                                      # no star: the camera's colours kept
-    assert cm.fallback_balance(flat, 5.0)["k"].tolist() == [1.0, 1.0, 1.0]
-
-
 # ---------------------------------------------------------------------------------------------- the Color block
-def test_too_few_stars_with_spectra_take_the_fallback_balance(tmp_path, colour_field, monkeypatch):
-    """A narrow field with 10 stars with a spectrum, the spectra installed: the fallback balance (the default), said as
-    the block's fallback in plain words (the colours not calibrated, and why: the block's orange tooltip), and by its
-    progress; the log says why without asking to install anything."""
+def test_too_few_stars_with_spectra_leave_the_colours_as_recorded(tmp_path, colour_field, monkeypatch):
+    """A narrow field with 10 stars with a spectrum, the spectra installed: no balance (the default): factors 1, no
+    balance guessed from the image's own stars (on a galaxy they are its clusters, and the guess made the disk cyan);
+    said as the block's fallback in plain words (the colours left as recorded, and why: the block's orange tooltip)
+    and in the log, which says why without asking to install anything."""
     img, xy = colour_field
     _spectra_installed(monkeypatch, True)
     _xp(tmp_path, xy, 10)
     ctx = Ctx(tmp_path)
     cm.Color().run(ctx, cm.ColorParams(aperture=5.0))
-    assert ctx.fallbacks == ["Colors not calibrated, fallback balance: only 10 stars with spectra in this field "
+    assert ctx.fallbacks == ["Colors left as recorded, no balance: only 10 stars with spectra in this field "
                              "(minimum 50)"]
-    assert ctx.said == ["colors not calibrated: fallback balance"]          # never "white balance on … stars"
     assert ("info", "only 10 stars with spectra in this field (minimum 50)") in ctx.logs
-    assert not any("install" in m for _, m in ctx.logs)
-    M = np.load(ctx.out("M.npy"))
-    assert np.allclose(M, np.diag(np.diag(M)))
-    assert abs(M[0, 0] / M[1, 1] * STAR_RGB[0] - 1) < 0.03 and abs(M[2, 2] / M[1, 1] * STAR_RGB[2] - 1) < 0.03
-    assert ctx.metrics["white_balance_stars"] >= 30 and "chromaticity_residual" not in ctx.metrics
-    assert "stars" not in ctx.metrics                                       # no star calibration recorded
+    assert ("info", cm.NO_BALANCE) in ctx.logs
+    assert not any("install" in m for _, m in ctx.logs) and not any("white balance on" in m for m in ctx.said)
+    assert np.array_equal(np.load(ctx.out("M.npy")), np.eye(3))
+    assert ctx.metrics["white_balance"] == [1.0, 1.0, 1.0]
+    assert "stars" not in ctx.metrics and "white_balance_stars" not in ctx.metrics   # no star calibration recorded
+    assert not hasattr(cm, "fallback_balance")
+
+
+def test_filters_in_one_flux_system_by_their_headers_take_no_star_fit(tmp_path, colour_field, monkeypatch):
+    """A combination whose filters were put in one flux system by their files' flux calibration (stages/combine.py,
+    "flux_calibrated"): the Color block fits no stars, its factors are 1 and its log says why; it is no fallback."""
+    img, xy = colour_field
+    _xp(tmp_path, xy, 10)                                   # too few stars: never read
+    (tmp_path / "stack").mkdir()
+    (tmp_path / "stack" / "drz_meta.json").write_text(json.dumps({"source": "fusion", "flux_calibrated": True}))
+    ctx = Ctx(tmp_path)
+    cm.Color().run(ctx, cm.ColorParams(aperture=5.0, on_failure="stop"))
+    assert ctx.fallbacks == [] and ("info", cm.FLUX_CALIBRATED) in ctx.logs and "AB / F_nu" in cm.FLUX_CALIBRATED
+    assert np.array_equal(np.load(ctx.out("M.npy")), np.eye(3)) and ctx.metrics["flux_calibrated"] is True
 
 
 def test_the_output_records_calibrated_colours_only_without_the_fallback(tmp_path):
@@ -222,7 +222,7 @@ def test_the_color_block_judges_saturation_on_the_stack_of_an_image_file(tmp_pat
     assert ctx.fallbacks == [] and ctx.metrics["stars"] == 36 - n_top
     ctx = Ctx(tmp_path)                                      # too few: the reason counts the saturated stars
     cm.Color().run(ctx, cm.ColorParams(aperture=5.0, min_stars=35))
-    assert ctx.fallbacks == [f"Colors not calibrated, fallback balance: only {36 - n_top} of the 36 stars with spectra "
+    assert ctx.fallbacks == [f"Colors left as recorded, no balance: only {36 - n_top} of the 36 stars with spectra "
                              f"in this field could be measured (minimum 35), {n_top} saturated"]
 
 
@@ -250,11 +250,11 @@ def test_stop_keeps_the_failure_and_install_is_said_only_when_the_spectra_are_mi
         cm.ColorParams(on_failure="carry on")
 
 
-def test_a_field_not_identified_takes_the_fallback_balance_or_stops(tmp_path, colour_field):
+def test_a_field_not_identified_leaves_the_colours_as_recorded_or_stops(tmp_path, colour_field):
     given = {("catalogs", "solved"): False}                 # Astrometry continued without a plate solution
     ctx = Ctx(tmp_path, given)                              # (no gaia_xp.npz: never read)
     cm.Color().run(ctx, cm.ColorParams(aperture=5.0))
-    assert ctx.fallbacks == [cm.FALLBACK_FIELD] and ctx.out("M.npy").is_file()
+    assert ctx.fallbacks == [cm.FALLBACK_FIELD] and np.array_equal(np.load(ctx.out("M.npy")), np.eye(3))
     with pytest.raises(StageError, match="the field was not identified"):
         cm.Color().run(Ctx(tmp_path, given), cm.ColorParams(on_failure="stop"))
 
@@ -285,7 +285,7 @@ def test_a_field_not_identified_continues_without_plate_solution_or_stops(tmp_pa
 
 def test_without_plate_solution_each_block_after_takes_its_own_fallback(tmp_path, monkeypatch, colour_field):
     """The chain after an Astrometry that continued: Catalogs and the H-alpha survey give none and say why; Gradient
-    chooses its samples without the survey (its fallback, when it would have used it); Color its fallback balance;
+    chooses its samples without the survey (its fallback, when it would have used it); Color no balance;
     Align on hands the reference's (absent) solution on, its stars unaffected; the Synthetic stars of the instrument
     without a focal length cannot run and say why (no fallback for them), the image's own shape can."""
     from astro_gpu.stages.align_on import AlignOn

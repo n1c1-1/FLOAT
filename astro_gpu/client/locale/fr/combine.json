@@ -90,5 +90,7 @@
   "Post's layer only: nothing is computed again · Try variant: in a new version of Post": "Calque de Post seulement : rien n'est recalculé · Essayer variante : dans une nouvelle version de Post",
   "Graph settings: nothing is computed again · Post's layers keep theirs": "Réglages du graphe : rien n'est recalculé · les calques de Post gardent les leurs",
   "Combine layers has no workflow of its own, only its stars' setting can be tried as a variant": "Combiner calques n'a pas de workflow à lui, seul son réglage des étoiles s'essaie en variante",
-  "The draft tried apart on a variant of the workflow; what is there stays as it is": "Le brouillon essayé à part sur une variante du workflow ; ce qui existe reste tel quel"
+  "The draft tried apart on a variant of the workflow; what is there stays as it is": "Le brouillon essayé à part sur une variante du workflow ; ce qui existe reste tel quel",
+  "flux calibration": "calibration en flux",
+  "Flux calibration: the gain the files' headers give (their flux calibration, AB system), which puts this filter in the reference's flux units.": "Calibration en flux : le gain que donnent les en-têtes des fichiers (leur calibration en flux, système AB), qui met ce filtre dans les unités de flux de la référence."
 }

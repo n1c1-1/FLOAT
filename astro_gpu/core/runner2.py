@@ -324,7 +324,7 @@ class Planner:
 
 
 #: the results a stage does without when they cannot be had (the step
-#: failed): Color takes its fallback balance, Gradient chooses its sky samples without the H-alpha survey; they run, and
+#: failed): Color leaves the colours as recorded, Gradient chooses its sky samples without the H-alpha survey; they run, and
 #: so do the Output and the Stars after them (a result that is optional in the chain, e.g. the denoising, is another
 #: matter: when it was asked and failed, what reads it is skipped)
 TOLERATES: dict[str, tuple[str, ...]] = {"color": ("catalogs",), "gradient": ("surveys",)}

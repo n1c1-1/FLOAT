@@ -50,8 +50,6 @@
  "{} XP spectra asked of {}: {} given": "{} spectres XP demandés à {} : {} reçus",
  "{}: bright stars missing from Gaia are not added": "{} : les étoiles brillantes absentes de Gaia ne sont pas ajoutées",
  "white balance from {} Gaia XP stars: red x {}, blue x {} (green 1); colour residual {}": "balance des blancs sur {} étoiles Gaia XP : rouge x {}, bleu x {} (vert 1) ; résidu de couleur {}",
- "fallback balance: sky background neutral (levels {}, {}, {}), white balance on {} field stars: red x {}, blue x {} (green 1)": "balance de secours : fond de ciel neutre (niveaux {}, {}, {}), balance des blancs sur {} étoiles du champ : rouge x {}, bleu x {} (vert 1)",
- "only {} stars measurable in the image: the camera's colours are kept": "seulement {} étoiles mesurables dans l'image : les couleurs de la caméra sont gardées",
  "lightness from {}, colour from {} and {} (grey under {}, the colour's sky noise floor)": "luminosité de {}, couleur de {} et {} (gris sous {}, le plancher de bruit du ciel de la couleur)",
  "the stars alone: neutral, the plain mean of {} (no hue)": "les étoiles seules : neutres, la moyenne simple de {} (sans teinte)",
  "{}: weight {}": "{} : poids {}",
@@ -112,5 +110,7 @@
  "no H-alpha survey: {}; the Gradient block chooses its samples on the image alone": "pas de relevé H-alpha : {} ; le bloc Gradient choisit ses échantillons sur l'image seule",
  "no star to measure: the stars are left as they are": "aucune étoile à mesurer : les étoiles sont laissées telles quelles",
  "a single image: the noise is measured on the image, the dither check is skipped (it reads two half-stacks)": "une seule image : le bruit est mesuré sur l'image, la vérification du dithering est sautée (elle lit deux demi-empilements)",
- "cpu": "processeur"
+ "cpu": "processeur",
+ "flux calibration in the header: PHOTFLAM {}, pivot wavelength {} A": "calibration en flux dans l'en-tête : PHOTFLAM {}, longueur d'onde pivot {} A",
+ "{} put in the units of {} by the header flux calibration (AB / F_nu): x {}": "{} mis dans les unités de {} par la calibration en flux des en-têtes (AB / F_nu) : x {}"
 }

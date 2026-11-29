@@ -482,6 +482,7 @@ PATTERNS: list[tuple[re.Pattern, str, tuple]] = [
         # the Color block's fallback and why the stars cannot calibrate the colours (stages/color.py; the first and
         # the "Field…" and "No star catalogue…" sentences: a result of version 6 or before)
         (r"^Colors not calibrated, fallback balance: (.+)$", "Colors not calibrated, fallback balance: {0}", (0,)),
+        (r"^Colors left as recorded, no balance: (.+)$", "Colors left as recorded, no balance: {0}", (0,)),
         (r"^only (\d+) of the (\d+) stars with spectra in this field could be measured \(minimum (\d+)\), (\d+) "
          r"saturated$",
          "only {0} of the {1} stars with spectra in this field could be measured (minimum {2}), {3} saturated", ()),

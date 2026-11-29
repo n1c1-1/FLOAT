@@ -375,5 +375,9 @@
  "Star data incomplete: downloading {pct} %": "Données d'étoiles incomplètes : téléchargement {pct} %",
  "Star data not downloaded": "Données d'étoiles non téléchargées",
  "Star data download cancelled. What was downloaded is kept: the next Run goes on from there.": "Téléchargement des données d'étoiles annulé. Ce qui a été téléchargé est gardé : la prochaine exécution reprend à cet endroit.",
- "Star data not downloaded: {why}. The next Run goes on from the files kept.": "Données d'étoiles non téléchargées : {why}. La prochaine exécution reprend avec les fichiers gardés."
+ "Star data not downloaded: {why}. The next Run goes on from the files kept.": "Données d'étoiles non téléchargées : {why}. La prochaine exécution reprend avec les fichiers gardés.",
+ "Colors left as recorded, no balance: {0}": "Couleurs laissées telles qu'enregistrées, sans balance : {0}",
+ "no colour balance: the factors stay 1 (red, green and blue as recorded); the stars could not calibrate the colours and the files carry no flux calibration": "pas de balance des couleurs : les facteurs restent à 1 (rouge, vert et bleu tels qu'enregistrés) ; les étoiles n'ont pas pu calibrer les couleurs et les fichiers ne portent pas de calibration en flux",
+ "colours from the header flux calibration (AB / F_nu): the filters are in one flux system, no star fit, factors 1": "couleurs d'après la calibration en flux des en-têtes (AB / F_nu) : les filtres sont dans un même système de flux, pas d'ajustement sur les étoiles, facteurs 1",
+ "checking the file's plate solution on the Gaia stars": "vérification de la solution astrométrique du fichier sur les étoiles Gaia"
 }

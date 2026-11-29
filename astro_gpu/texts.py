@@ -306,7 +306,7 @@ _METRIC_ROWS: list[tuple] = [
     ("crop", "Crop", "px", "d", "Left, right, top and bottom limits of the area kept.", ", "),
     ("sky_source", "Sky removed with", "", "", "How the sky was removed."),
     ("colour_calibrated", "Color calibrated", "", "",
-     "Whether the colors come from the stars' calibration (not when Color took its fallback balance)."),
+     "Whether the colors come from the stars' calibration (not when Color left them as recorded)."),
     ("denoised", "Denoised", "", "", "Whether the denoised stack was used."),
 ]
 
@@ -487,7 +487,7 @@ CHOICE_TEXTS: dict[str, str] = {
     # the Calibration block's hot pixel methods (stages/calibrate.py)
     "persistence": "Persistence", "per_frame": "Per frame",
     # what the Color and Astrometry blocks do when the stars cannot calibrate or identify (stages/color.py, astrometry.py)
-    "fallback": "Fallback balance", "continue": "Continue without solution", "stop": "Stop",
+    "fallback": "No balance", "continue": "Continue without solution", "stop": "Stop",
     # the stacking settings (stages/stack.py)
     "thresholds": "Thresholds", "sota": "k × σ filters", "all": "All frames", "on": "On", "off": "Off",
     "min_weight": "Automatic", "own": "On the raw pixels", "by_count": "By frame count", "integration": "From the classic stack's rejection",

@@ -722,11 +722,9 @@ class Keys:
         if "image" in self.chain(pid) and self.project.root is not None:
             # an image file: the full scale its Image block wrote (stages/image.py: 65535 for values brought from
             # 0-1, else its brightest value); 1 for a result written before it
-            k = self._input_key(pid, "image")
             try:
-                meta = json.loads((Store(self.project.root).dir("image", k) / "drz_meta.json").read_text(encoding="utf-8"))
-                return max(float(meta.get("full_scale", 1.0)), 1e-12)
-            except (OSError, ValueError, TypeError):
+                return max(float(self._image_meta(pid).get("full_scale", 1.0)), 1e-12)
+            except (ValueError, TypeError):
                 return 1.0
         st = next((s for s in self.chain(pid) if base(s) == "calibrate"), None)
         k = self._input_key(pid, st) if st else None
@@ -737,6 +735,23 @@ class Keys:
             except (OSError, KeyError, ValueError, TypeError):
                 pass
         return 1.0
+
+    def _image_meta(self, pid: int) -> dict:
+        """What a workflow's Image block wrote of its image (drz_meta.json), {} for a workflow without one or before
+        its result."""
+        if "image" not in self.chain(pid) or self.project.root is None:
+            return {}
+        k = self._input_key(pid, "image")
+        try:
+            return json.loads((Store(self.project.root).dir("image", k) / "drz_meta.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            return {}
+
+    def flux_of(self, pid: int) -> dict | None:
+        """The flux calibration of a workflow's image file, from its header (stages/image.flux_calibration), which a
+        combination puts its filters in one flux system by; None for a workflow without one."""
+        f = self._image_meta(pid).get("flux")
+        return f if isinstance(f, dict) and float(f.get("to_fnu") or 0) > 0 else None
 
     def key_parts(self, wf: int | Workflow, stage: str) -> dict[str, Any]:
         """What a stage's key hashes (the manifest keeps it as ``key_parts``)."""
@@ -832,7 +847,7 @@ class Keys:
                             "pid": i["pid"],
                             "image": i.get("image", "output"), "dir": folder(i["pid"], _read(i)),
                             "wcs": plate(i["pid"], "wcs.fits"), "grid": self.grid(i["pid"]),
-                            "full_scale": self.full_scale(i["pid"]),
+                            "full_scale": self.full_scale(i["pid"]), "flux": self.flux_of(i["pid"]),
                             # its stack's saturation map (its Align on's or its Stacking's), which an RGB or LRGB
                             # hands on to the Color block after it (stages/combine.py)
                             "saturation": folder(i["pid"], st, "saturation.npy")

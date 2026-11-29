@@ -46,7 +46,7 @@ def stack_source(ctx: Context):
 
 def colour_calibrated(ctx: Context, ops: list[str]) -> bool:
     """Whether the colours were calibrated by the stars: a Color block among the image blocks read (``ops``), none of
-    them done with its fallback balance (its manifest's ``fallback``: the colours are then not calibrated)."""
+    them done with its fallback (its manifest's ``fallback``: no balance, the colours not calibrated)."""
     from ..core.workflow import base
     colours = [e for e in ops if base(e) == "color"]
     return bool(colours) and not any(ctx.manifest(e).get("fallback") for e in colours)

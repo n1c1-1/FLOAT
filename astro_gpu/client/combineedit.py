@@ -107,13 +107,15 @@ STARS_LINE = {"neutral": "White stars: the filters' plain mean, no hue.",
               "palette": "The stars through the filters' hues, coloured like the nebula."}
 #: why a filter has its gain (the balance's notes, stages/combine.Combination.steps)
 REASONS = {"signal": "signal", "noise": "limited by noise", "sky": "on sky", "match": "linear match",
-           "reference": "reference"}
+           "header": "flux calibration", "reference": "reference"}
 #: what each reason means (the gain line's tooltip)
 REASON_TIPS = {"signal": "Signal: the gain that fits this filter's nebula onto the H-alpha's.",
                "noise": "Limited by noise: its signal asked for more, the gain stops where this filter's sky noise "
                         "equals the H-alpha's, so a weak filter is not raised into its noise.",
                "sky": "On sky: the gain that brings this filter's sky median and spread to the H-alpha's.",
                "match": "Linear match: the least squares fit of this filter onto the reference.",
+               "header": "Flux calibration: the gain the files' headers give (their flux calibration, AB system), "
+                         "which puts this filter in the reference's flux units.",
                "reference": "Reference: the other filters are brought to this one's scale."}
 HUE_RAIL = ("qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #ff0000, stop:0.1667 #ffff00, stop:0.3333 #00ff00, "
             "stop:0.5 #00ffff, stop:0.6667 #0000ff, stop:0.8333 #ff00ff, stop:1 #ff0000)")

@@ -12,10 +12,15 @@ H-alpha of the Rosette and of the Heart came out magenta) and was taken out.
 Outputs: M.npy (3, 3) camera -> linear sRGB (diagonal), color_stars.npz (every catalogue star: measured, expected,
 used or why not, for the Inspect mode).
 
+Filters whose files carry a flux calibration in their header (a space telescope's PHOTFLAM and PHOTPLAM) were put in
+one flux system by it in the combination (stages/combine.py, stages/image.flux_calibration): their colours are
+calibrated, and the block fits no stars (factors 1, said in its log).
+
 When the stars cannot calibrate the colours (fewer measured stars with a spectrum than ``min_stars``, or the field not
-identified by Astrometry), ``on_failure`` chooses: the fallback balance (``fallback_balance``: the sky background made
-neutral and the field's stars white on average, the classic calibration without photometry), the block then ending in
-orange with its reason (core/stage.Context.fallback), or a failure.
+identified by Astrometry) and no header calibrates them, ``on_failure`` chooses: no balance (factors 1, the colours as
+recorded), the block then ending in orange with its reason (core/stage.Context.fallback), or a failure. A balance
+guessed from the image (its sky neutral, its "stars" white on average) is not made: on a galaxy the objects taken for
+stars are its clusters and H II regions, and the guess turned the disk cyan.
 """
 from __future__ import annotations
 
@@ -35,7 +40,7 @@ XYZ_TO_SRGB = np.array([[3.2404542, -1.5371385, -0.4985314],
 STARS = "color_stars.npz"
 #: what the stage applies
 APPLIED = "one factor per colour"
-#: what the block does when the stars cannot calibrate the colours (``on_failure``)
+#: what the block does when the stars cannot calibrate the colours (``on_failure``): "fallback", no balance (factors 1)
 ON_FAILURE = ("fallback", "stop")
 #: the measured stars with a spectrum the calibration needs by default (``min_stars``): the factors' standard error is
 #: about the per-star scatter of the colour ratios over the square root of the stars (Theil-Sen is about as efficient
@@ -44,11 +49,15 @@ ON_FAILURE = ("fallback", "stop")
 MIN_STARS = 50
 #: the fallback's reasons (the block's tooltip, the run's log and recap), in plain words: the colours are not
 #: calibrated, and why
-FALLBACK_STARS = "Colors not calibrated, fallback balance: {why}"
-FALLBACK_FIELD = "Colors not calibrated, fallback balance: the field was not identified"
-FALLBACK_CATALOGS = "Colors not calibrated, fallback balance: no star catalogue of the field"
-#: what the progress says while the fallback balance is made
-FALLBACK_PROGRESS = "colors not calibrated: fallback balance"
+FALLBACK_STARS = "Colors left as recorded, no balance: {why}"
+FALLBACK_FIELD = "Colors left as recorded, no balance: the field was not identified"
+FALLBACK_CATALOGS = "Colors left as recorded, no balance: no star catalogue of the field"
+#: what the log says when the colours are left as recorded
+NO_BALANCE = ("no colour balance: the factors stay 1 (red, green and blue as recorded); the stars could not "
+              "calibrate the colours and the files carry no flux calibration")
+#: what the log says when the combination put the filters in one flux system by their headers
+FLUX_CALIBRATED = ("colours from the header flux calibration (AB / F_nu): the filters are in one flux system, no star "
+                   "fit, factors 1")
 
 #: a star is saturated as Siril's photometry judges it: a pixel within its aperture at or above the photometry's
 #: "maximum pixel value" makes its measure invalid (src/algos/photometry.c, getPhotometryData: a pixel of aperture
@@ -69,11 +78,11 @@ FULL_RANGE = 65535.0
 class ColorParams(StageParams):
     on_failure: str = P("fallback", label="If calibration fails", choices=list(ON_FAILURE),
                         help="What the block does when the stars cannot calibrate the colours (too few stars with a "
-                             "spectrum in the field, or the field not identified by Astrometry). Fallback balance: "
-                             "the sky background is made neutral and the field's stars white on average, and the run "
-                             "goes on (the block drawn in orange, the reason in its tooltip). Stop: the block fails.",
-                        tip="Fallback balance for a run left alone (a night's run); Stop when only calibrated colours "
-                            "will do.")
+                             "spectrum in the field, or the field not identified by Astrometry). No balance: the "
+                             "colours stay as recorded (factors 1), and the run goes on (the block drawn in orange, "
+                             "the reason in its tooltip). Stop: the block fails.",
+                        tip="No balance for a run left alone (a night's run); Stop when only calibrated colours will "
+                            "do.")
     min_stars: int = P(MIN_STARS, label="Minimum stars", ge=20, le=2000,
                        help="The fewest measured stars with a Gaia spectrum the calibration accepts; with fewer, the "
                             "block takes its fallback or stops.",
@@ -107,8 +116,9 @@ class Color(Stage):
     # 4: the white point set by the stars' white balance; 5: one factor per colour when no curves are trusted;
     # 6: one factor per colour always: the reconstructed curves and their colour matrix are taken out; 7: without the
     # stack's saturation map, a star is saturated as Siril judges it (a pixel of its aperture at 60000/65535 of the full
-    # range), no longer above 45 % of the image's brightest pixels
-    version = "7"
+    # range), no longer above 45 % of the image's brightest pixels; 8: no balance guessed from the image when the stars
+    # cannot calibrate (factors 1), none either after filters put in one flux system by their headers' calibration
+    version = "8"
     key_label = "6"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
     def auto(self, ctx: Context) -> dict[str, Auto]:
@@ -125,13 +135,18 @@ class Color(Stage):
         from ..core.workflow import MONO_NO_COLOUR
         if ctx.has("inventory") and ctx.metric_of("inventory", "mono"):
             raise StageError(MONO_NO_COLOUR)
-        img = image_in(ctx).img                       # its sky removed, the Color blocks before it applied (#47)
+        if flux_calibrated(ctx):                       # the filters in one flux system by their headers
+            self.unit(ctx)
+            ctx.metric("flux_calibrated", True)
+            ctx.log(FLUX_CALIBRATED)
+            return
         if not ctx.has("catalogs"):                               # the Catalogues step could not be made: left out of
-            self.fall_back(ctx, p, img, FALLBACK_CATALOGS, NO_CATALOGS)       # the run, or failed (the plan says why)
+            self.fall_back(ctx, p, FALLBACK_CATALOGS, NO_CATALOGS)            # the run, or failed (the plan says why)
             return
         if ctx.metric_of("catalogs", "solved") is False:          # Astrometry went on without a plate solution
-            self.fall_back(ctx, p, img, FALLBACK_FIELD, NO_FIELD)
+            self.fall_back(ctx, p, FALLBACK_FIELD, NO_FIELD)
             return
+        img = image_in(ctx).img                       # its sky removed, the Color blocks before it applied (#47)
         xp = np.load(ctx.input("catalogs", "gaia_xp.npz"))
         n_xp = len(xp["x"])
         sat, clip = star_saturation(ctx)
@@ -141,7 +156,7 @@ class Color(Stage):
         cam = table[idx]
         if len(idx) < p.min_stars:
             why = too_few_stars(n_xp, len(idx), p.min_stars, int(np.sum(star_why == "saturated")))
-            self.fall_back(ctx, p, img, FALLBACK_STARS.format(why=why), why, (sat, clip))
+            self.fall_back(ctx, p, FALLBACK_STARS.format(why=why), why)
             return
         ctx.progress(0.5, f"white balance on {len(idx)} stars")
         W_ref = white_xyz(p.white_temp)
@@ -165,30 +180,33 @@ class Color(Stage):
                 f"(green 1); colour residual {np.median(rs):.4f}")
 
     @staticmethod
-    def fall_back(ctx: Context, p: ColorParams, img: np.ndarray, reason: str, failure: str,
-                  saturation: tuple | None = None) -> None:
+    def unit(ctx: Context) -> None:
+        """Factors 1: the colours as they are."""
+        M = np.eye(3)
+        ctx.save("M.npy", M)
+        ctx.metric("white_balance", [1.0, 1.0, 1.0])
+        ctx.metric("matrix", M.tolist())
+
+    @staticmethod
+    def fall_back(ctx: Context, p: ColorParams, reason: str, failure: str) -> None:
         """The stars cannot calibrate the colours (``failure`` says why): with ``on_failure`` "stop" the block fails
-        with it, as it always did; else the fallback balance (``fallback_balance``) gives the factors and the block ends
-        done with its fallback (``reason``: the colours not calibrated, and why). ``saturation``: ``star_saturation``'s
-        answer when already read."""
+        with it; else no balance is made (factors 1, the colours as recorded) and the block ends done with its
+        fallback (``reason``: the colours left as recorded, and why). No balance is guessed from the image."""
         if p.on_failure == "stop":
             raise StageError(failure)
         ctx.log(failure)
-        ctx.progress(0.5, FALLBACK_PROGRESS)
-        sat, clip = saturation if saturation is not None else star_saturation(ctx)
-        bal = fallback_balance(img, p.aperture, sat, clip=clip)
-        k = bal["k"]
-        M = np.diag(k) / float(np.mean(1.0 / k))                # a grey of the camera keeps its brightness
-        ctx.save("M.npy", M)
-        ctx.metric("white_balance", [round(float(v), 4) for v in k])
-        ctx.metric("white_balance_stars", bal["stars"])
-        ctx.metric("matrix", np.round(M, 4).tolist())
-        if bal["stars"] < FALLBACK_MIN_STARS:
-            ctx.log(f"only {bal['stars']} stars measurable in the image: the camera's colours are kept", "warning")
-        ctx.log(f"fallback balance: sky background neutral (levels {bal['background'][0]:.5f}, "
-                f"{bal['background'][1]:.5f}, {bal['background'][2]:.5f}), white balance on {bal['stars']} field "
-                f"stars: red x {k[0]:.3f}, blue x {k[2]:.3f} (green 1)")
+        Color.unit(ctx)
+        ctx.log(NO_BALANCE)
         ctx.fallback(reason)
+
+
+def flux_calibrated(ctx: Context) -> bool:
+    """Whether the image Color reads is a combination whose filters were put in one flux system by their files'
+    headers (stages/combine.py: "flux_calibrated")."""
+    try:
+        return bool(ctx.load_json("stack", "drz_meta.json").get("flux_calibrated"))
+    except (StageError, OSError, ValueError, AttributeError):
+        return False
 
 
 #: why the colour stars cannot be had: no Gaia stars of the field to place (the Catalogues step did not run)
@@ -211,80 +229,6 @@ def too_few_stars(n_xp: int, n: int, m: int, saturated: int = 0) -> str:
         return (f"only {n_xp} star spectra of this field are on this computer (minimum {m}): install the star "
                 "spectra: Settings › Catalogs & astrometry")
     return f"only {n_xp} stars with spectra in this field (minimum {m})"
-
-
-#: the fewest field stars the fallback balance sets the colours on; with fewer, the camera's colours are kept
-FALLBACK_MIN_STARS = 10
-#: the field stars the fallback balance measures at most (the brightest unsaturated ones)
-FALLBACK_STARS_MAX = 2000
-
-
-def fallback_balance(img: np.ndarray, aperture: float = 5.0, sat: np.ndarray | None = None,
-                     max_stars: int = FALLBACK_STARS_MAX, clip: np.ndarray | None = None) -> dict:
-    """The classic colour balance without photometry, on a linear image (3, H, W): the sky background made neutral,
-    then the field's stars white on average, the white balance of the grey world (Buchsbaum 1980, "A spatial processor
-    model for object colour perception", J. Franklin Inst. 310) taken on the stars, as the colour calibrations without
-    a catalogue do it.
-
-    1. Background: the sky level of each channel, the median of its pixels after 3-sigma clipping of what stands above
-       the sky (stars, nebulae); taken off, the background is neutral (``background``).
-    2. Stars: detected on the mean of the channels, measured in an aperture over their own local background (the
-       background neutral under each one), unsaturated and positive in every channel (``colour_star_table``: with the
-       stack's map ``sat``, else the pixels at Siril's maximum ``clip``, else those of ``img`` itself), the
-       ``max_stars`` brightest.
-    3. White: red and blue scaled so that the stars' median colour ratio to green is 1 (``k``, green 1); with fewer
-       than FALLBACK_MIN_STARS stars, no factor (1, 1, 1).
-
-    The balanced image is ``k * (img - background)``. Returns {"k": (3,), "background": (3,), "stars": stars used}."""
-    a = np.nan_to_num(np.asarray(img, np.float32), nan=0.0, posinf=0.0, neginf=0.0)
-    if sat is None and clip is None:
-        clip = clip_map(a)                                           # on the image's own values, before the sky goes
-    step = max(1, int(np.sqrt(a.shape[1] * a.shape[2] / 4e6)))       # some 4 Mpx are enough for a level
-    bg = np.array([_sky_level(a[c, ::step, ::step]) for c in range(3)])
-    k = np.ones(3)
-    a -= bg.astype(np.float32)[:, None, None]                        # the background neutral
-    xy = _field_stars(a, 4 * max_stars)
-    if not len(xy):
-        return {"k": k, "background": bg, "stars": 0}
-    flux, why = colour_star_table(a, xy[:, 0], xy[:, 1], aperture, sat, clip)
-    f = flux[why == ""][:max_stars]
-    if len(f) >= FALLBACK_MIN_STARS:
-        for c in (0, 2):
-            r = float(np.median(f[:, c] / f[:, 1]))
-            if np.isfinite(r) and r > 0:
-                k[c] = 1.0 / r
-    return {"k": k, "background": bg, "stars": int(len(f))}
-
-
-def _sky_level(v: np.ndarray, iters: int = 5) -> float:
-    """The sky level of a channel: the median of its non-empty pixels, those more than 3 sigma above it (1.4826 x
-    the median absolute deviation) clipped, again until it settles."""
-    v = v[v != 0].ravel()
-    if not v.size:
-        return 0.0
-    keep = v
-    for _ in range(iters):
-        med = float(np.median(keep))
-        sig = 1.4826 * float(np.median(np.abs(keep - med)))
-        nxt = keep[keep <= med + 3 * sig] if sig > 0 else keep
-        if nxt.size == keep.size or not nxt.size:
-            break
-        keep = nxt
-    return float(np.median(keep))
-
-
-def _field_stars(a: np.ndarray, n: int) -> np.ndarray:
-    """(x, y) of the image's stars (3, H, W), the brightest first, at most ``n``; none in an image the detection
-    refuses (flat)."""
-    from .astrometry import detect
-    g = np.ascontiguousarray(a.mean(0), np.float32)
-    try:
-        o = detect(g)
-    except Exception:  # noqa: BLE001 - sep refuses a flat image: no star in it
-        return np.zeros((0, 2))
-    o = o[o["flag"] == 0]
-    o = o[np.argsort(-o["flux"], kind="stable")][:n]
-    return np.c_[o["x"], o["y"]].astype(float)
 
 
 def star_white_balance(measured, expected) -> dict:
