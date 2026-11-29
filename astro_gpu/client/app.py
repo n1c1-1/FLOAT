@@ -154,6 +154,18 @@ class OpenProject:
         self.history.append((time.strftime("%H:%M:%S"), template, args))
 
 
+class SessionLog:
+    """The history of what the window does outside a project (Home's Log): Settings' Clear unused, for one. Read by a
+    LogPanel as a project's history is."""
+    root = None
+
+    def __init__(self):
+        self.history: list[tuple] = []
+
+    def log(self, template: str, **args):
+        self.history.append((time.strftime("%H:%M:%S"), template, args))
+
+
 class Placeholder(QWidget):
     """A centred dim note in an empty place (tests stand it in for a page)."""
 
@@ -346,6 +358,11 @@ class Main(QMainWindow):
         rv.setSpacing(0)
         rv.addWidget(self.banner)
         rv.addWidget(self.screens, 1)
+        self.session_log = SessionLog()              # Home's Log: what the window does outside a project
+        self.home_logp = LogPanel(self.session_log)
+        self.home_logp.setVisible(False)
+        rv.addWidget(self.home_logp)
+        self.screens.currentChanged.connect(lambda _i: self._sync_home_log())
         self.setCentralWidget(root)
         self.status = label("", "small")
         self.status.setTextInteractionFlags(Qt.LinksAccessibleByMouse)
@@ -1676,7 +1693,10 @@ class Main(QMainWindow):
 
     def _worker_failed(self, channel, _n, text):
         if channel.startswith("cache."):
-            self.banner.say(_("The cache cannot be cleared: {why}").format(why=plain_error(text)))
+            why = plain_error(text)
+            self.banner.say(_("The cache cannot be cleared: {why}").format(why=why))
+            # the details the sentence points to: in the Log, Home's too (no project open)
+            self.log_event("The cache cannot be cleared: {why}", detail=text, why=why)
 
     # ------------------------------------------------------------ files
     def save(self):
@@ -2420,6 +2440,32 @@ class Main(QMainWindow):
             logp.setVisible(on)
             if on:
                 logp.refresh()
+        self._sync_home_log()
+
+    def _on_home(self) -> bool:
+        return self.home is not None and self.screens.currentWidget() is self.home
+
+    def _sync_home_log(self):
+        """Home's Log shown on Home when the Log button is on (a project's own Log stays in its screen)."""
+        hl = getattr(self, "home_logp", None)
+        if hl is None:
+            return
+        on = self.b_log.isChecked() and self._on_home() if hasattr(self, "b_log") else False
+        hl.setVisible(on)
+        if on:
+            hl.refresh()
+
+    def log_event(self, template: str, detail: str = "", **args):
+        """A line of the Log for what the window does outside a project (Home's Log), and in the open project's Log
+        too; ``detail``: a program error's technical text, kept there (i18n.log_detail)."""
+        from .i18n import log_detail
+        for h in (self.session_log, self.project):
+            if h is not None:
+                h.log(template, **args)
+                log_detail(h, detail)
+        for lp in (getattr(self, "home_logp", None), getattr(self, "logp", None)):
+            if lp is not None and lp.isVisible():
+                lp.refresh()
 
     def flash(self, text, link=None):
         """A word for four seconds, in place of the status line (the status bar's own message would leave the line
@@ -2654,6 +2700,7 @@ def _closed_usage(rows: list[dict], recent: list[str], open_root, live=None) -> 
     for root in known_projects(rows, recent):
         if open_root is not None and root.resolve() == Path(open_root).resolve():
             continue
+        info = api.project_summary(root)
         if info.running or info.error:
             continue
         try:

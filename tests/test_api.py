@@ -1075,6 +1075,20 @@ def test_clear_unused_reaches_the_outdated_results_of_the_open_project_only(toy)
     assert _closed_usage([], [], p.root, p) == [(str(p.root), 0)]
 
 
+def test_clear_unused_from_home_with_no_project_open_reads_the_closed_projects(toy):
+    """From Home, no project open: the closed projects Home knows are read (it failed on every project, a program
+    error, since the open project was counted too)."""
+    from astro_gpu.client.app import _clear_closed, _closed_usage
+    p = toy
+    run_inproc(p, api.plan_all(p))
+    old = Store(p.root).dir("stack", "aaaaaaaaaaaaaaaa")
+    old.mkdir(parents=True)
+    (old / "big.bin").write_bytes(b"x" * 4000)
+    found = _closed_usage([], [str(p.root)], None)
+    assert [r for r, _b in found] == [str(Path(p.root))] and found[0][1] >= 4000     # (the run's scratch too)
+    assert _clear_closed([r for r, b in found if b]) == (found[0][1], 1) and not old.exists()
+
+
 # ---------------------------------------------------------------------------------------------- runs
 
 def wait_for(pred, timeout=120.0, every=0.2):

@@ -527,6 +527,23 @@ def test_log_shows_the_history_newest_first_and_exports(env, tmp_path):
     assert [r[1] for r in w.logp.rows()] == ["Projet enregistré", "Projet ouvert"]
 
 
+def test_clear_unused_failing_on_home_says_its_detail_in_home_s_log(env):
+    """Settings' Clear unused from Home, no project open: a failure said in the banner points to the Log; Home has
+    one, which holds the sentence and the technical detail (Home's Log was empty: the Log was a project's only)."""
+    w = _main(env)
+    assert w.project is None and w._on_home()
+    w._worker_failed("cache.usage", 1, "Traceback (most recent call last):\n  ...\nNameError: name 'info' is not "
+                                       "defined")
+    assert "details are in the Log" in w.banner.text.text()
+    w.b_log.setChecked(True)
+    assert w.home_logp.isVisibleTo(w)
+    rows = [r[1] for r in w.home_logp.rows()]
+    assert any(r.startswith("The cache cannot be cleared") for r in rows)
+    assert any("NameError: name 'info' is not defined" in r for r in rows)
+    w.b_log.setChecked(False)
+    assert not w.home_logp.isVisibleTo(w)
+
+
 def test_the_log_gives_room_on_a_short_screen(env):
     """Control round: the Log open, Post opened, a 1366 x 768 window grew to 794 px and stayed so: the Log is 200 px
     where there is room, and shrinks before the window grows."""
