@@ -163,7 +163,7 @@ class DraftBar(QFrame):
         self._lines: list[str] = []
         self._cost = ""
         if narrow:                                      # a narrow column (the Gradient view's): Apply under the two
-            for lb, n in ((self.what, 2), (self.cost, 2)):
+            for lb, n in ((self.what, 1), (self.cost, 2)):
                 lb.setWordWrap(False)
                 lb.setTextFormat(Qt.PlainText)
                 lb.setFixedHeight(n * lb.fontMetrics().height() + 2)
@@ -185,7 +185,7 @@ class DraftBar(QFrame):
 
     def show_draft(self, lines, cost: str = "") -> None:
         """The draft's changes, one line each (bold), and what Apply computes again. A narrow bar (``fixed``): the
-        state on its first line, the changes on the second, the cost on the third, each cut to the bar's width, the
+        changes on one line, the cost on the next two, each cut to the bar's width, the
         whole on hover; its height never changes."""
         lines = [t for t in lines if t]
         if self.fixed:
@@ -203,9 +203,7 @@ class DraftBar(QFrame):
     def _elide(self):
         w = max(40, self.what.width() if self.what.width() > 50 else self.width() - 20)
         fm = self.what.fontMetrics()
-        first = self._lines[0] if self._lines else ""
-        rest = " · ".join(self._lines[1:])
-        self.what.setText("\n".join(fm.elidedText(t, Qt.ElideRight, w) for t in (first, rest)))
+        self.what.setText(fm.elidedText(" · ".join(self._lines), Qt.ElideRight, w))     # one line, the whole on hover
         fm = self.cost.fontMetrics()
         cost = self._cost
         shorter = getattr(cost, "shortened", None)       # a change's cost: its list of blocks shortened, never its time
