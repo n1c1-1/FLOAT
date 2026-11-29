@@ -446,25 +446,30 @@ def describe(stage: str, spec: dict, stored: dict, names: dict, over: dict | Non
     values = applied_values(cls, spec, stored)
     for k, v in (over or {}).items():
         values[k] = dict(values.get("weights") or {}, **v) if k == "weights" else v
-    roles, mat = output_matrix(params_of(cls, spec, stored, values), spec)
+    from ..stages.combine import PER_FILTER, colours_of, line_layers
+    colours = colours_of(type("P", (), {"colours": values.get("colours", "auto")})(), spec)
+    prm = params_of(cls, spec, stored, values)
+    roles, mat = output_matrix(prm, spec)              # the linear mix, as the block's image has it (nested reads)
+    # the colours per filter: each filter the colour of its wavelength, no H-beta added to the H-alpha's line layer
+    # (Combination.mix_of)
+    fmat = output_matrix(prm, spec, hbeta=False)[1] if colours == PER_FILTER else mat
     only = stars_only(inputs)
     neutral = only and bool(spec.get("narrowband")) and values.get("stars", STARS[0]) == STARS[0]
     if neutral:
-        mat = [[1.0 / len(roles)] * len(roles) for _ in range(3)]
+        mat = fmat = [[1.0 / len(roles)] * len(roles) for _ in range(3)]
     hp = _hue_names(spec)
     fields = cls.Params.model_fields
     w = values.get("weights") or {}
     defaults = {r: float(fields[n].default if n in fields and n != "values" else spec["parameters"][n]["default"])
                 for r, n in hp.items() if r in roles}
-    from ..stages.combine import PER_FILTER, colours_of, line_layers
-    colours = colours_of(type("P", (), {"colours": values.get("colours", "auto")})(), spec)
-    adjust = {r: dict(a) for r, a in (values.get("stretches") or {}).items() if r in roles}
+    adjust ={r: dict(a) for r, a in (values.get("stretches") or {}).items() if r in roles}
     return {"stage": stage, "roles": list(roles), "names": {r: names.get(r, r) for r in roles},
             "colours": colours, "stretches": adjust if colours == PER_FILTER else {},
             "lines": [r for r in line_layers(spec) if r in roles] if colours == PER_FILTER and not neutral else [],
             "hue_params": {r: hp[r] for r in roles if r in hp},
             "hues": {r: float(values[hp[r]]) for r in roles if r in hp}, "hue_defaults": defaults,
             "matrix": [[float(v) for v in row] for row in mat],
+            "filter_matrix": [[float(v) for v in row] for row in fmat],
             "weights": {r: float(w.get(r, 1.0)) for r in roles},
             "balance": "sky" if only else values.get("balance", "sky"), "palette": palette_of(spec, values),
             "stars": only, "neutral": neutral}

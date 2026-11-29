@@ -707,9 +707,11 @@ def recipe_value(p, spec: dict, name: str):
     return float(v)
 
 
-def output_matrix(p, spec: dict) -> tuple[tuple[str, ...], list[list[float]]]:
+def output_matrix(p, spec: dict, hbeta: bool = True) -> tuple[tuple[str, ...], list[list[float]]]:
     """(the channels, the matrix, rows R, G, B) of a recipe's ``output``: the hues' palette (``hue_palette``) or its
-    matrix, with the block's settings (``recipe_value``)."""
+    matrix, with the block's settings (``recipe_value``). ``hbeta``: the H-alpha line's H-beta added (``hbeta_of``),
+    a notion of the measured colours; with the colours per filter each filter takes the colour of its wavelength
+    (Rector et al. 2007, chromatic ordering), the H-alpha red alone (``Combination.mix_of``)."""
     o = spec["output"]
 
     def get(v):
@@ -722,7 +724,7 @@ def output_matrix(p, spec: dict) -> tuple[tuple[str, ...], list[list[float]]]:
         except ValueError as e:
             raise StageError(f"{e}: choose hues around the colour wheel") from None
     mat = [[float(get(x)) for x in row] for row in o["matrix"]]
-    hb = hbeta_of(p, spec, mat)
+    hb = hbeta_of(p, spec, mat) if hbeta else None
     if hb is not None:
         mat[hb["row"]][roles.index(o["hbeta_line"])] += hb["share"]
     return roles, mat
@@ -1081,8 +1083,9 @@ class Combination(Stage):
         """What a render whose colours are per filter mixes (render/simple.per_filter): {"roles", "matrix" (rows R, G,
         B, a column per filter, its weight in: the weights act after each filter's own stretch), "adjust" (each
         filter's own curve: the setting ``stretches``), "lines" (the line layers: ``line_layers``), "inputs" (what it
-        read, the render reads them again: ``run_filters``)}; the stars alone made neutral mix as the plain mean."""
-        roles, mat = output_matrix(p, spec)
+        read, the render reads them again: ``run_filters``)}; the stars alone made neutral mix as the plain mean. Each
+        filter has the colour of its wavelength, no H-beta added to the H-alpha (``output_matrix``)."""
+        roles, mat = output_matrix(p, spec, hbeta=False)
         lines = [r for r in line_layers(spec) if r in roles]
         if self.stars_neutral(p, spec, inputs):
             mat = [[1.0 / len(roles)] * len(roles) for _ in range(3)]
@@ -1373,7 +1376,9 @@ class CombineRecipe(Combination):
     # 6: a recipe's H-alpha line brings its H-beta to the channel whose filter holds 486 nm, by the filters' widths
     #    (the HaRGB recipe 2: the setting H-beta share, where a fixed fifth went to the blue)
     # 7: a recipe with a narrow-band filter has its colours per filter by default (the setting Colours)
-    version = "7"
+    # 8: with the colours per filter, the H-alpha line takes the colour of its wavelength, red, without the H-beta share
+    #    (a notion of the measured colours): the mix its render reads (mix_of) changes
+    version = "8"
     key_label = "2"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
     def spec(self, p) -> dict:

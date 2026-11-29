@@ -362,6 +362,24 @@ def test_the_hbeta_share_follows_the_filters_widths_and_the_users_setting(tmp_pa
         C.output_matrix(C.RecipeParams(recipe=hargb, values={"hbeta": 1.5}), hargb)
 
 
+def test_with_the_colours_per_filter_the_h_alpha_line_is_red_without_its_h_beta():
+    """Per filter, each filter the colour of its wavelength (Rector et al. 2007): the H-alpha line layer is red alone,
+    whatever the H-beta share, a notion of the measured colours; Measured keeps the share. Post's description of the
+    combination says the same."""
+    from astro_gpu.client.postfusion import describe
+    hargb = R.available()[0]["hargb"]
+    hst = {"R": [805.98, 65.47, 1.0], "G": [535.96, 36.00, 1.0], "B": [431.74, 29.35, 1.0], "Ha": [658.40, 3.72, 1.0]}
+    p = C.RecipeParams(recipe=hargb, bands=hst, values={"hbeta": 0.5})
+    assert C.colours_of(p, hargb) == C.PER_FILTER
+    mix = C.CombineRecipe().mix_of(p, hargb, [])
+    assert mix["lines"] == ["Ha"] and [row[mix["roles"].index("Ha")] for row in mix["matrix"]] == [1, 0, 0]
+    assert [row[3] for row in C.output_matrix(p, hargb)[1]] == [1, 0.5, 0]              # Measured: the share
+    d = describe(C.CombineRecipe.name, hargb,
+                 {"recipe": hargb, "bands": hst, "values": {"hbeta": 0.5}}, {})
+    k = d["roles"].index("Ha")
+    assert [row[k] for row in d["filter_matrix"]] == [1, 0, 0] and [row[k] for row in d["matrix"]] == [1, 0.5, 0]
+
+
 def test_the_continuum_measurement_says_what_it_does_while_it_runs(tmp_path):
     """The detection of the stars takes seconds, minutes on an image of stars alone: the progress line and the log
     name the step, the channel, then the number of stars (issue #185: the bar stayed on "channel R" with nothing

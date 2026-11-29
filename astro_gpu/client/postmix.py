@@ -111,7 +111,7 @@ class MixRendering:
         off, sky = self._pf_sky(lay, root, canvas, draft, level)
         y = per_filter_end(y, off, sky, self.provider.fusion_settings(lay))
         f = pe.mix_at(lay, root)["fusion"]
-        mat = np.asarray(f["matrix"], np.float64)
+        mat = np.asarray(f.get("filter_matrix") or f["matrix"], np.float64)     # a line: its wavelength's colour
         return screen_lines(y, [(mat[:, f["roles"].index(r)], img) for r, img in (screen or {}).items()])
 
     def _mix_plain(self, lay: dict, own: list, root: str) -> bool:

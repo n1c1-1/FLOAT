@@ -564,6 +564,9 @@ class KindDrop(QObject):
 
 #: a block of the combination family with nothing wired into it: why its Adjust is greyed
 ADJUST_UNWIRED = "Wire its inputs first: Adjust shows them combined"
+#: the H-beta share of a combination whose colours are made per filter: why it is greyed (stages/combine.output_matrix)
+HBETA_PER_FILTER = ("Only with Colours Measured: in Per filter each filter takes the colour of its wavelength (Rector "
+                    "et al. 2007), the H-alpha red, with no H-beta share")
 #: a Color block after a combination whose colours are made per filter (stages/color.PER_FILTER): why its settings are
 #: greyed
 COLOR_PER_FILTER = ("No effect here: the combination before this block makes its colours per filter, from the filters' "
@@ -1294,7 +1297,7 @@ class Panel(QWidget):
         # (combineedit.py: the summary above says them); the recipe's other parameters stay here
         from .combineedit import hue_params
         hues = set(hue_params(spec or {}).values())
-        self.recipe_settings(p, skip=hues)
+        self.recipe_settings(p, skip=hues, off=self._measured_only(p, stage, spec, stored))
         hidden = {"values", "stars", "balance", "colours", "stretches"} | hues
         self.settings(p, "fusion", groups=[(g, [r for r in rs if r.get("name") not in hidden])
                                            for g, rs in self._groups(p, "fusion")])
@@ -1370,11 +1373,26 @@ class Panel(QWidget):
             self.bv.addWidget(b, 0, Qt.AlignLeft)
         self.bv.addSpacing(6)
 
-    def recipe_settings(self, p, skip=()):
+    def _measured_only(self, p, stage, spec, stored) -> dict[str, str]:
+        """{recipe parameter: why it is greyed} of the parameters of the measured colours alone (the H-beta share) when
+        the combination's colours are per filter, there each filter takes the colour of its wavelength."""
+        share = ((spec or {}).get("output") or {}).get("hbeta_share")
+        if not (stage and isinstance(share, str) and share.startswith("$")):
+            return {}
+        from .combineedit import applied_values, colours_applied, stage_class
+        try:
+            mode, _why = colours_applied(self.s, p, spec, applied_values(stage_class(stage), spec, stored))
+        except Exception:  # noqa: BLE001 - the colours not known now: the share left editable
+            return {}
+        return {share[1:]: _(HBETA_PER_FILTER)} if mode == "per_filter" else {}
+
+    def recipe_settings(self, p, skip=(), off=None):
         """The parameters of a recipe other than the four types' frozen ones (theirs are their stage's settings, shown
         as any block's): one row each, its name, its value, its help in the tooltip. A change goes the way of every
         block's (``propose_recipe``): a draft on a block with results up to date. ``skip``: the ones the combination's
-        editor sets (its hues)."""
+        editor sets (its hues); ``off``: {name: why} the ones that act on nothing now, greyed with the reason on
+        hover."""
+        off = off or {}
         s = self.s
         params = s.recipe_parameters(p) if hasattr(s, "recipe_parameters") else {}
         params = {n: q for n, q in params.items() if n not in skip}
@@ -1412,7 +1430,11 @@ class Panel(QWidget):
                 w.setValue(float(shown))
                 on_edited(w, lambda n=name, b=w, v=float(q["value"]), sh=float(shown), lb=text:
                           b.value() != sh and self.propose_recipe(n, b.value(), v, lb, number(v, 3), number(b.value(), 3)))
-            w.setToolTip(tip)
+            w.setToolTip(off.get(name) or tip)
+            if name in off:                                  # acts on nothing now: greyed, its reason on hover
+                w.setEnabled(False)
+                lab.setEnabled(False)
+                lab.setToolTip(off[name])
             row.addWidget(w)
             if "choices" not in q:                           # the ↺ of the other numeric settings (_back)
                 rb = icon_only(QPushButton(), "reset", _("Back to the suggested value: {v}").format(
@@ -1420,7 +1442,7 @@ class Panel(QWidget):
                 rb.clicked.connect(lambda _c=False, n=name, v=float(q["value"]), d=float(q["default"]), lb=text,
                                    ok=q.get("at_default", True): self.propose_recipe(
                                        n, None, None if ok else v, lb, number(v, 3), number(d, 3)))
-                row.addWidget(retain(rb, not at_default))
+                row.addWidget(retain(rb, not at_default and name not in off))
             self.bv.addLayout(row)
 
     def propose_recipe(self, name, value, applied, text, old, new):
