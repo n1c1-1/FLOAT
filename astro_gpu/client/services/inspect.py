@@ -50,7 +50,7 @@ from .inspect_sources import (diag, block_of, not_yet, _MISSING, missing_text, m
                               color_source, _sky_model, calibrated_source, gradient_source, input_source, input_ops, removed_source, MASTERS,
                               _masters_lock, _masters, _calib_masters, forget_masters, calibrated_frame,
                               _calibrated_colour, calframe_source, wcs_source, ScaledWcs, _stk, _stack_meta,
-                              _stack_zone, SKY_BLOCK, crop_frame, stack_place, reference_frame_place, render_place,
+                              _stack_zone, SKY_BLOCK, crop_frame, crop_image, stack_place, reference_frame_place, render_place,
                               preview_wcs_source, final_wcs_source, light_thumb, post_key, _debayered, post_source,
                               shown_neutral, resolve_key, _try, _which_done)
 from .inspect_blocks import (CalibrationData, _master_stats, calibration_data, CalibrationReport, calibration_report,

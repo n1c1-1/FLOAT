@@ -86,6 +86,44 @@ def test_a_crop_after_an_image_waits_for_no_stack_settings():
     assert needed_stages(image, p, "crop") == {"image"} and needed_stages(stack, p, "crop") == {"stack"}
 
 
+def test_the_crop_page_of_an_image_row_opens_on_its_file(qapp, tmp_path):
+    """The tester's crash: the page of a Crop after an Image asked the inspection service for a reader it did not
+    export. The page is built as the window builds it (its picture read by the service's function, as the worker
+    calls it), and its zone goes to the Image's stage."""
+    import os
+    import sys
+    from types import SimpleNamespace
+
+    from astropy.io import fits
+    from PySide6.QtWidgets import QVBoxLayout, QWidget
+
+    from astro_gpu.client.tune import TuneView
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "graphcore"))
+    from fixtures import Doc
+    from test_engine_rules import compiled
+    from test_points import ok
+    f = tmp_path / "m82.fits"
+    fits.PrimaryHDU(np.random.default_rng(0).random((300, 400), np.float32)).writeto(f)
+    doc = Doc.from_template("several_images")
+    r = doc.project.rows[0]
+    ok(doc, "set_image_file", block=r.blocks[0], path=str(f))
+    ok(doc, "add_block", kind="crop", at={"type": "insert", "row": r.id, "after": r.blocks[0]})
+    project, _c = compiled(doc)
+    wid = project.workflows[0].id
+    changes = []
+    s = SimpleNamespace(p=project, paths=[SimpleNamespace(pid=wid)], param_value=lambda p, st, n: None,
+                        apply_change=lambda paths, ch: changes.append(ch))
+    host = QWidget()
+    t = SimpleNamespace(s=s, center=QVBoxLayout(host), _cur=1, _loading=lambda: None, _message=lambda m: None,
+                        _need=lambda name, keys, fn, *a: fn(project, *a))
+    TuneView.crop_center(t, SimpleNamespace(pid=wid))
+    e = t.crop_edit
+    assert e.stage == "image" and e.got["size"] == (400, 300)
+    e.viewer.crop_box = (10.0, 20.0, 110.0, 220.0)
+    e.drawn()
+    assert changes[-1] == {"kind": "params", "items": [("image", "zone", [10, 20, 110, 220])]}
+
+
 def test_the_crop_page_is_built_when_its_frame_comes(qapp):
     """The night test pass: the Crop page stayed on "Reading the results…": the frame came, but only a tab of pictures
     was built again."""
