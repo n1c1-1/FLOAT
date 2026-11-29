@@ -381,6 +381,7 @@ def test_parameter_texts_read_well():
     assert texts.param_help("stack", "scale", "fr").startswith("Résolution de sortie")
     assert "1,5 pour la plupart" in texts.param_tip("stack", "scale", "fr")           # decimal commas inside the text
     assert texts.param_help("stack", "scale", "en").startswith("Output resolution")
+    assert texts.param_tip("gradient", "object_clip", "en") and texts.param_tip("gradient", "object_clip", "fr").startswith("Plus bas")
     assert texts.param_unit("astrometry", "ra", "fr") == "°"
     assert texts.param_texts("stack", "scale", "fr") == {
         "label": texts.param_label("stack", "scale", "fr"), "help": texts.param_help("stack", "scale", "fr"),

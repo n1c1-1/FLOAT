@@ -77,7 +77,9 @@ class GradientParams(StageParams):
                          "average more noise.")
     object_clip: float = P(2.5, label="Object rejection", level=ADVANCED, ge=1.0, le=10, step=0.1, unit="sigma",
                            help="Samples farther from the surface than this are taken as objects (nebula, galaxy, a "
-                                "bright star) and left out of the fit, iteratively.")
+                                "bright star) and left out of the fit, iteratively.",
+                           tip="Lower leaves out more samples as objects, so the surface follows the bare sky more "
+                               "closely; higher keeps more of them in the fit.")
     scale: float = P(5.0, label="Model scale", ge=1.0, le=10.0, step=0.5,
                      help="Automatic model: the scale below which variations are taken as objects rather than "
                           "gradient, relative to the field.",
