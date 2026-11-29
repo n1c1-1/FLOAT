@@ -64,8 +64,9 @@ from .combine import STAGES as _COMBINE  # noqa: E402 (the combinations' stages)
 
 # a combination's inputs' folders: their workflows' keys stand for them (core/store.source_part)
 # and the folders of the plate solution it hands on (the keys of the solution's stages stand for them); its recipe is in
-# its source part (core/store.source_part; the four types' frozen recipes are their stages and versions)
-NON_KEY.update({st: frozenset({"inputs", "solution", "recipe"}) for st in _COMBINE})
+# its source part (core/store.source_part; the four types' frozen recipes are their stages and versions); its inputs'
+# filter bands are read from their image files' headers, which those files' keys stand for
+NON_KEY.update({st: frozenset({"inputs", "solution", "recipe", "bands"}) for st in _COMBINE})
 #: the stages only v2 workflows have (issue #43: the sessions' join and the image source)
 NEW_STAGES = ("gradient", "render_simple", "star_removal", "sessions", "image", "align_on", *_COMBINE, "deconv",
               "synth_stars")

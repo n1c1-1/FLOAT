@@ -307,7 +307,8 @@ def parse(text: str, source: str = "recipe") -> dict:
             hi = c.number(q, path, "max") if "max" in q else None
             if lo is not None and hi is not None and not lo < hi:
                 c.fail(path + ("max",), "must be above min")
-            p = {"default": c.number(q, path, "default", lo=lo, hi=hi)}
+            # "auto": the operation that reads it works it out (the H-beta share, from the filters' widths)
+            p = {"default": "auto" if q["default"] == "auto" else c.number(q, path, "default", lo=lo, hi=hi)}
             p |= ({"min": lo} if lo is not None else {}) | ({"max": hi} if hi is not None else {})
         for k in PARAM_DOC:
             if k in q:
@@ -392,7 +393,7 @@ def parse(text: str, source: str = "recipe") -> dict:
         c.fail(("output",) if "output" in data else (), "an [output] table is needed")
     path = ("output",)
     c.known(o, path, ("channels", "hues", "matrix", "lightness", "weighting", "smoothing", "radius", "strength",
-                      "saturation"))
+                      "saturation", "hbeta_line", "hbeta_share"))
     chs = o.get("channels")
     if not isinstance(chs, list) or not chs or any(x not in names for x in chs) or len(set(chs)) != len(chs):
         c.fail(path + ("channels",) if "channels" in o else path, "must list inputs, each once")
@@ -440,6 +441,19 @@ def parse(text: str, source: str = "recipe") -> dict:
     if not isinstance(sat, list) or any(x not in names for x in sat):
         c.fail(path + ("saturation",), "must list inputs")
     out["saturation"] = list(sat)
+    if "hbeta_line" in o:
+        # the H-alpha line's H-beta, to the channel whose filter holds 486 nm (stages/combine.hbeta_of)
+        if out["matrix"] is None:
+            c.fail(path + ("hbeta_line",), "only with a matrix")
+        line = o["hbeta_line"]
+        if line not in chs:
+            c.fail(path + ("hbeta_line",), "must be one of the output's channels")
+        out["hbeta_line"] = line
+        if "hbeta_share" not in o:
+            c.fail(path, "hbeta_share is needed with hbeta_line")
+        out["hbeta_share"] = value(o, path, "hbeta_share", "number")
+    elif "hbeta_share" in o:
+        c.fail(path + ("hbeta_share",), "only with hbeta_line")
     used = set(chs) | ({light} if light not in (None, "channels") else set())
     for n, s in enumerate(steps):
         used |= {s.get("reference"), s.get("line"), s.get("continuum")} - {None}

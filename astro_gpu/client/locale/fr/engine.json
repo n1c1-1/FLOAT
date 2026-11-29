@@ -510,6 +510,8 @@
  "S II hue": "Teinte S II",
  "Hα hue": "Teinte Hα",
  "O III hue": "Teinte O III",
+ "H-beta share": "Part H-bêta",
+ "The share of the H-alpha line added as its H-beta (486 nm) to the filter that holds it. By default the share without dust (H-alpha / H-beta = 2.86, scaled by the filters' widths); dust lowers it.": "La part de la raie H-alpha ajoutée comme son H-bêta (486 nm) au filtre qui le contient. Par défaut la part sans poussière (H-alpha / H-bêta = 2,86, mise à l'échelle des largeurs des filtres) ; la poussière la réduit.",
  "The colour of the S II filter (on the colour wheel: 0 red, 120 green, 240 blue). The default is measured on the Hubble teams' images (red-orange).": "La couleur du filtre S II (sur le cercle des couleurs : 0 rouge, 120 vert, 240 bleu). La valeur par défaut est mesurée sur les images des équipes Hubble (rouge orangé).",
  "The colour of the H-alpha filter (0 red, 120 green, 240 blue). The default is measured on the Hubble teams' images (copper).": "La couleur du filtre H-alpha (0 rouge, 120 vert, 240 bleu). La valeur par défaut est mesurée sur les images des équipes Hubble (cuivre).",
  "The colour of the O III filter (0 red, 120 green, 240 blue). The default is measured on the Hubble teams' images (blue).": "La couleur du filtre O III (0 rouge, 120 vert, 240 bleu). La valeur par défaut est mesurée sur les images des équipes Hubble (bleu).",

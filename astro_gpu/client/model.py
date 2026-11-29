@@ -3986,7 +3986,12 @@ class _ProjectBase(QObject):
             return None
         spec = combine_spec(v)
         inputs = list(((getattr(v, "source", None) or {}).get("fusion") or {}).get("inputs") or [])
-        return stage, spec, dict(w.params.get(stage) or {}), inputs, postfusion.plain_reason(spec)
+        stored = dict(w.params.get(stage) or {})
+        try:                       # the inputs' filter bands, as a run gets them (the H-beta share: stages/combine.py)
+            stored["bands"] = api._keys(self.p).bands(pid)
+        except (ValueError, KeyError, AttributeError):
+            pass
+        return stage, spec, stored, inputs, postfusion.plain_reason(spec)
 
     def layers_title(self, node) -> str:
         """A Combine layers block's one shown name, everywhere (the graph, its panel, Inspect's band and editor, the

@@ -715,6 +715,22 @@ class Keys:
         except (KeyError, ValueError):
             return None
 
+    def bands(self, wf: int | Workflow) -> dict[str, list[float]]:
+        """{port: [pivot, RMS width] nm} of a combination's inputs whose Image block's file gives its filter's width
+        in its header (stages/combine.file_band; an HST file's PHOTPLAM and PHOTBW): the H-beta share reads them."""
+        from ..stages.combine import file_band
+        w = self._wf(wf)
+        out = {}
+        for i in (((getattr(w, "source", None) or {}).get("fusion") or {}).get("inputs") or []):
+            try:
+                f = self._image_file(self._wf(i["pid"])) if "image" in self.chain(i["pid"]) else ""
+            except (KeyError, ValueError):
+                f = ""
+            b = file_band(f) if f else None
+            if b:
+                out[i["role"]] = b
+        return out
+
     def full_scale(self, pid: int) -> float:
         """The sensor's full scale above its dark level (ADU, from the Calibration's result) of a workflow's image: the
         unit of its pixel values, which a combination's linear match needs to read Siril's bounds as fractions of it
@@ -854,6 +870,7 @@ class Keys:
                             if (st := self.read_stage(i["pid"])) else ""}
                            for i in w.source["fusion"]["inputs"]]
             v["solution"] = {d: folder(q, x) for d, (q, x) in self.solution(w).items()}
+            v["bands"] = self.bands(w)
         if base(stage) == "align_on":
             ref = self.reference_of(w)
             if ref is not None:
