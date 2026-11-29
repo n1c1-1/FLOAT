@@ -784,3 +784,11 @@ def test_viewer_shows_an_image_and_the_curtain(qapp):
     img = v.grab().toImage()
     assert img.width() == 400 and img.pixelColor(200, 150).red() > 0
     appmod.apply_language("en")
+
+
+def test_card_of_an_image_project_counts_its_images_not_no_frames():
+    from astro_gpu.client.home import ProjectInfo
+    info = ProjectInfo("x", "M82", images=4, date="2026-11-29")
+    assert card_line(info) == "4 images · 2026-11-29"
+    info.images = 0
+    assert card_line(info).startswith("No frames yet")

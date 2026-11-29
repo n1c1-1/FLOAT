@@ -89,6 +89,7 @@ class ProjectInfo:
     name: str
     target: str = ""
     nights: int = 0
+    images: int = 0                                  # the image files its workflows start from (no night)
     integration_h: float | None = None
     date: str = ""
     state: str = "Never run"                         # English, translated when shown (state_text)
@@ -221,6 +222,7 @@ def project_info(root: Path) -> ProjectInfo:
     # a night is a session with lights: a template's empty Sessions are none (GUI exploration 2)
     info = ProjectInfo(root.as_posix(), p.name, p.target.name or "", sum(1 for s in p.sessions if s.lights),
                        n_workflows=len(p.workflows), description=p.description or "")
+    info.images = len({str(w.source["path"]) for w in p.workflows if project2.is_image(w)})
     inv = max(_manifests(root, "inventory"), key=lambda d: d.get("finished") or "", default=None)
     m = (inv or {}).get("metrics") or {}
     info.integration_h = _integration(root) or m.get("integration_h")
@@ -467,6 +469,8 @@ def thumb(info: ProjectInfo) -> QPixmap:
 
 
 def card_line(info: ProjectInfo) -> str:
+    if not info.nights and info.images:              # a project of image files: no night, but not empty
+        return plural(info.images, "{n} image · {d}", "{n} images · {d}", d=info.date)
     if not info.nights:
         return _("No frames yet") + " · " + info.date
     if info.integration_h:
