@@ -64,13 +64,16 @@ def test_align_on_offers_only_workflows_the_engine_accepts_and_says_why_in_the_c
     W.template("filters_full")
     g = W.graph
     sii = next(r for r in g.rows if r.name == "SII")
-    targets = [i for i in _align_menu(W, sii.id) if i and i[1] == "set_align"]
+    items = [i for i in _align_menu(W, sii.id) if i and i[1] == "set_align"]
+    targets = [i for i in items if "method" not in i[2]]
     names = {i[0].lstrip("✓ ") for i in targets}
     assert names == {"Ha", "OIII"}, names                 # no S-H-O, S-H-O · Stars, Combine layers
+    # the submenu also offers the methods (Stars, Plate solutions), set_align items with a method, not targets
+    assert {i[0].lstrip("✓ ") for i in items if "method" in i[2]} == {"Stars", "Plate solutions"}
     assert all(not i[3] and i[4] == f"{i[0]} already reads SII: it would make a loop" for i in targets)
     i18n.set_language("fr")
     try:
-        why = [i[4] for i in _align_menu(W, sii.id) if i and i[1] == "set_align"]
+        why = [i[4] for i in _align_menu(W, sii.id) if i and i[1] == "set_align" and "method" not in i[2]]
         assert why and all("cela ferait une boucle" in w for w in why), why
     finally:
         i18n.set_language("en")
