@@ -343,3 +343,17 @@ def test_undo_of_files_taken_out_of_a_session_stays_on_its_files_page(win, tmp_p
     _settle(win, 3)
     assert win.status.text() == f"Redone: 3 darks removed from “{name}”"
     assert shown() == here and not win.s.p.session(sid).darks
+
+
+def test_undo_closes_the_toast_of_the_action_it_takes_back(win):
+    """Ctrl+Z (the window's Undo) takes the toast « … added · Ctrl+Z » away with the step it offered to undo."""
+    win.set_mode(0)
+    bridge = win.graph.bridge
+    from astro_gpu.client.graphview.canvas_overlays import Toast
+    toast = win.graph.findChildren(Toast)[0]
+    bridge.toast.emit("Color added · Ctrl+Z")
+    assert toast.isVisible()
+    _set_rbf(win)
+    win.undo()
+    _settle(win, 3)
+    assert not toast.isVisible()

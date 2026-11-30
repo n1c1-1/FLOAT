@@ -177,10 +177,30 @@ class Bridge(QObject):
             self.after(res, False)
             return res
         name, kw = place.op
+        held = self._held_once(kw) if place.kind == "insert" else None   # a branch is another chain
+        if held is not None:               # a second Color in a chain: said, the one there selected (drag and click)
+            from .style import kind_title
+            self.doc.view["selected"] = held
+            self.selection.emit(held)
+            res = Result(False, reason=_("{block}: already in this chain").format(block=kind_title(kw["kind"])))
+            self.after(res, False)
+            return res
         before = self.doc.graph
         kw = self._kw(name, kw)
         res = self.doc.apply(name, **kw)
         return self.after(res, False, kw.get("kind"), before=before)
+
+    #: the blocks a chain holds once although the model allows several (the colour is calibrated once)
+    ONCE_PER_CHAIN = ("color",)
+
+    def _held_once(self, kw):
+        """The block of the chain a drop or a click would repeat (a second Color in its chain), or None."""
+        kind = kw.get("kind")
+        if kind not in self.ONCE_PER_CHAIN:
+            return None
+        row = self.row((kw.get("at") or {}).get("row"))
+        return next((b for b in (row.blocks if row is not None else []) if self.block(b) is not None
+                     and self.block(b).kind == kind), None)
 
     def add_combination(self, **kw):
         """The Combination card double-clicked: placed at its natural place, of the recipe chosen in its list."""

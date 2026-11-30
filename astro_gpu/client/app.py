@@ -1223,6 +1223,7 @@ class Main(QMainWindow):
         # one Undo for the window: the page's keys, its notices' Undo links and Edit > Undo all go to the window's (the
         # page's own Ctrl+Z beside the menu's was an ambiguous key: with the focus in the page, neither ran)
         page.bridge.history = (self.undo, self.redo)
+        self._graph_bridge = page.bridge
         from PySide6.QtGui import QShortcut
         mine = {QKeySequence(k) for k in ("Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z")}
         for sc in page.findChildren(QShortcut):
@@ -2243,6 +2244,9 @@ class Main(QMainWindow):
         """``_history_step``, and the time of the change kept with the step it moved: undone, a step goes to a Redo
         list, and comes back, redone, to an Undo list where it counts at the time its change was made. Else every
         step redone looked like a change made after the Undo of the steps still to redo."""
+        bridge = getattr(self, "_graph_bridge", None)
+        if bridge is not None:
+            bridge.toast_close.emit()                   # the toast that offered the Undo goes, whatever started it
         self._post_seen()
         other = "redo" if how == "undo" else "undo"
         taken = max((c[1] for c in self._history_tops(how)), default=0)

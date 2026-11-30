@@ -27,17 +27,17 @@ def after_places(W, kind):
 
 def test_a_click_puts_the_block_right_after_the_selected_one(world):
     W = world(workflows=("Full",))
-    lit = {b: pl for b, pl in after_places(W, "color").items() if pl.lit}
-    assert lit, "the chain must offer a place for Color"
+    lit = {b: pl for b, pl in after_places(W, "gradient").items() if pl.lit}
+    assert lit, "the chain must offer a place for Gradient"
     after = next(iter(lit))
     W.b.choose(after)
     W.settle()
-    res = W.page.palette.click("color")
+    res = W.page.palette.click("gradient")
     W.settle()
     assert res is not None and res.ok
     row = W.b.row_of(after)
     i = row.blocks.index(after)
-    assert W.graph.blocks[row.blocks[i + 1]].kind == "color"
+    assert W.graph.blocks[row.blocks[i + 1]].kind == "gradient"
 
 
 def test_a_click_that_cannot_place_says_why(world):
@@ -67,12 +67,34 @@ def test_the_card_clicked_with_the_mouse_places_once_and_a_double_click_does_not
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     W = world(workflows=("Full",))
-    after = next(b for b, pl in after_places(W, "color").items() if pl.lit)
+    after = next(b for b, pl in after_places(W, "gradient").items() if pl.lit)
     W.b.choose(after)
     W.settle()
     n = len(W.graph.blocks)
-    card = W.page.palette.cards["color"]
+    card = W.page.palette.cards["gradient"]
     QTest.mouseClick(card, Qt.LeftButton)
     QTest.qWait(400)
     W.settle()
     assert len(W.graph.blocks) == n + 1
+
+
+def test_a_second_color_in_a_chain_is_said_and_the_one_there_is_selected(world):
+    W = world(workflows=("Full",), filters=("R", "G", "B"))
+    W.b.act("add_combination", type="rgb")
+    join = next(b for b, bl in W.graph.blocks.items() if bl.kind == "combine")
+    W.b.choose(join)
+    W.settle()
+    assert W.page.palette.click("color").ok
+    W.settle()
+    row = W.b.row_of(join)
+    first = next(b for b in row.blocks if W.graph.blocks[b].kind == "color")
+    n = len(W.graph.blocks)
+    said = []
+    W.b.toast.connect(said.append)
+    W.b.choose(join)
+    W.settle()
+    res = W.page.palette.click("color")
+    W.settle()
+    assert res is not None and not res.ok
+    assert len(W.graph.blocks) == n and W.b.selected == first
+    assert any("already in this chain" in t for t in said)
