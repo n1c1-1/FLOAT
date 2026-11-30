@@ -13,6 +13,7 @@ from skimage.transform import SimilarityTransform
 from astro_gpu.core.stage import Interrupted, StageError
 from astro_gpu.stages import astrometry as am
 from astro_gpu.stages.astrometry import AstrometryParams
+from tests.skyfield import no_file_solution
 
 W, H, SCALE, RA, DEC = 3054, 2042, 2.9, 63.43, 12.0
 
@@ -44,7 +45,7 @@ def _run(tmp_path, monkeypatch, gaia=None, stop_on=None, **par):
         events.append((frac, msg))
         if stop_on and stop_on in msg:
             raise Interrupted("stop requested")
-    ctx = SimpleNamespace(load_json=lambda stage, name: {"scale": 1.0},
+    ctx = SimpleNamespace(input=no_file_solution, load_json=lambda stage, name: {"scale": 1.0},
                           load=lambda *a, **k: np.zeros((3, H, W), np.float32),
                           log=lambda m, level="info": logs.append(m), progress=progress, metric=lambda k, v: None,
                           out=lambda n: tmp_path / n, metric_of=lambda *a, **k: None)
@@ -205,7 +206,7 @@ def test_a_match_that_says_the_scale_is_confirmed_there_at_once(tmp_path, monkey
         if msg.startswith("searching the field at "):
             trials.append(msg)
             assert len(trials) <= 2, f"the search went on after the lead: {trials}"
-    ctx = SimpleNamespace(load_json=lambda stage, name: {"scale": 1.0},
+    ctx = SimpleNamespace(input=no_file_solution, load_json=lambda stage, name: {"scale": 1.0},
                           load=lambda *a, **k: np.zeros((3, NH, NW), np.float32),
                           log=lambda m, level="info": logs.append(m), progress=progress,
                           metric=lambda k, v: metrics.__setitem__(k, v), out=lambda n: tmp_path / n,

@@ -12,9 +12,18 @@ from pathlib import Path
 import numpy as np
 
 from astro_gpu.core import sirilcat
+from astro_gpu.core.stage import StageError
 
 RA0, DEC0, SCALE = 38.0, 61.0, 3.0          # the field's centre (deg) and its scale ("/px)
 W = H = 700
+
+
+def no_file_solution(stage: str, name: str):
+    """``input`` of a fake stage context: a stack with no file beside it (Astrometry asks for the image file's own
+    plate solution first, and goes on to solve the field when there is none)."""
+    raise StageError(f"missing input {stage}/{name}")
+
+
 #: the target that makes the scale known (3 um pixels at 206.265 mm: 3"/px), as a project entered with its focal length
 TARGET = {"name": "synthetic field", "ra": RA0, "dec": DEC0, "focal_mm": 206.265, "pixel_um": 3.0}
 

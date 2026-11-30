@@ -13,6 +13,7 @@ from scipy.spatial import cKDTree
 from astro_gpu.core.stage import StageError
 from astro_gpu.stages import astrometry as am
 from astro_gpu.stages.astrometry import AstrometryParams, log_odds
+from tests.skyfield import no_file_solution
 
 W, H, SCALE, RA, DEC = 3054, 2042, 0.58, 63.43, 12.0
 FW, FH = W * SCALE / 3600, H * SCALE / 3600
@@ -108,7 +109,7 @@ def _stage(tmp_path, monkeypatch, det, gs, gm, **par):
     def load_json(stage, name):
         return meta
 
-    ctx = SimpleNamespace(load_json=load_json, load=lambda *a, **k: np.zeros((3, H, W), np.float32),
+    ctx = SimpleNamespace(input=no_file_solution, load_json=load_json, load=lambda *a, **k: np.zeros((3, H, W), np.float32),
                           log=lambda m, level="info": logs.append(m), progress=lambda *a, **k: None,
                           metric=lambda k, v: metrics.__setitem__(k, v), out=lambda n: tmp_path / n,
                           metric_of=lambda *a, **k: None)

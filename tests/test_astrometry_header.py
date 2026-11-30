@@ -13,6 +13,7 @@ from astro_gpu.core import asterion
 from astro_gpu.core.stage import StageError
 from astro_gpu.stages import astrometry as am
 from astro_gpu.stages.astrometry import AstrometryParams
+from tests.skyfield import no_file_solution
 
 
 def _run(tmp_path, monkeypatch, target, header, **par):
@@ -33,7 +34,7 @@ def _run(tmp_path, monkeypatch, target, header, **par):
     monkeypatch.setattr(am, "focal_hints", lambda *a: [])
     monkeypatch.setattr(asterion, "status", lambda *a, **k: asterion.Status(False, why="", missing=True))
     point = {"pointing_ra": header[0], "pointing_dec": header[1]} if header else {}
-    ctx = SimpleNamespace(load_json=lambda stage, name: {"scale": 1.0},
+    ctx = SimpleNamespace(input=no_file_solution, load_json=lambda stage, name: {"scale": 1.0},
                           load=lambda *a, **k: np.zeros((3, H, W), np.float32),
                           log=lambda m, level="info": logs.append((level, m)), progress=lambda *a, **k: None,
                           metric=metrics.__setitem__, out=lambda n: tmp_path / n,

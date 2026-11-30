@@ -16,6 +16,7 @@ from astro_gpu.core import asterion
 from astro_gpu.core.stage import Interrupted, StageError
 from astro_gpu.stages import astrometry as am
 from astro_gpu.stages.astrometry import AstrometryParams
+from tests.skyfield import no_file_solution
 
 W, H, SCALE, RA, DEC = 3000, 2000, 2.5, 97.9, 4.9
 DATA = Path(__file__).with_name("data") / "asterion"
@@ -71,7 +72,7 @@ def _run(tmp_path, monkeypatch, solve, ok=True, missing=True, check_stop=None, *
         ok, why="" if ok else ("the Asterion plate solver is not installed" if missing else "Asterion 0.3.9 is too old"),
         missing=not ok and missing))
     monkeypatch.setattr(asterion, "solve", solve)
-    ctx = SimpleNamespace(load_json=lambda stage, name: {"scale": 1.0},
+    ctx = SimpleNamespace(input=no_file_solution, load_json=lambda stage, name: {"scale": 1.0},
                           load=lambda *a, **k: np.zeros((3, H, W), np.float32),
                           log=lambda m, level="info": logs.append((level, m)), progress=lambda *a, **k: None,
                           metric=metrics.__setitem__, out=lambda n: tmp_path / n, metric_of=lambda *a, **k: None,
@@ -246,7 +247,7 @@ def test_real_the_stage_starts_from_asterions_solution(tmp_path, monkeypatch):
     monkeypatch.setattr(am, "gaia_bright", lambda *a, **k: (gs, np.linspace(6, 11, len(gs))))
     monkeypatch.setattr(am, "remember_instrument", lambda *a: None)
     logs, metrics = [], {}
-    ctx = SimpleNamespace(load_json=lambda stage, name: {"scale": 1.0}, load=lambda *a, **k: np.stack([img] * 3),
+    ctx = SimpleNamespace(input=no_file_solution, load_json=lambda stage, name: {"scale": 1.0}, load=lambda *a, **k: np.stack([img] * 3),
                           log=lambda msg, level="info": logs.append(msg), progress=lambda *a, **k: None,
                           metric=metrics.__setitem__, out=lambda n: tmp_path / n, metric_of=lambda *a, **k: None,
                           scratch=tmp_path / "scratch", check_stop=lambda: None)

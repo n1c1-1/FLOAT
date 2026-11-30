@@ -15,6 +15,7 @@ from astro_gpu.core.stage import Interrupted
 from astro_gpu.stages import astrometry as am
 from astro_gpu.stages.astrometry import AstrometryParams
 from tests.test_astrometry_search import DEC, RA, SCALE, H, W, _catalogue
+from tests.skyfield import no_file_solution
 
 
 class _Stop:
@@ -63,7 +64,7 @@ def test_a_stop_in_a_vain_triangle_match_ends_the_stage_within_a_second(tmp_path
 
     def progress(frac, msg="", force=False):
         stop.check_stop()                   # as Context.progress does
-    ctx = SimpleNamespace(load_json=lambda stage, name: {"scale": 1.0},
+    ctx = SimpleNamespace(input=no_file_solution, load_json=lambda stage, name: {"scale": 1.0},
                           load=lambda *a, **k: np.zeros((3, H, W), np.float32), log=lambda m, level="info": None,
                           progress=progress, metric=lambda k, v: None, out=lambda n: tmp_path / n,
                           metric_of=lambda *a, **k: None, check_stop=stop.check_stop)
@@ -126,7 +127,7 @@ def test_a_stop_asked_in_the_blind_solve_ends_the_stage_as_stopped_not_failed(tm
         return RA, DEC, SCALE
     monkeypatch.setattr(am, "_blind", blind)
     monkeypatch.setattr(am, "STOP_EVERY", 0.0)
-    ctx = SimpleNamespace(load_json=lambda stage, name: {"scale": 1.0},
+    ctx = SimpleNamespace(input=no_file_solution, load_json=lambda stage, name: {"scale": 1.0},
                           load=lambda *a, **k: np.zeros((3, H, W), np.float32), log=lambda m, level="info": None,
                           progress=lambda *a, **k: None, metric=lambda k, v: None, out=lambda n: tmp_path / n,
                           metric_of=lambda *a, **k: None, check_stop=stop.check_stop)

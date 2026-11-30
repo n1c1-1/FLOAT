@@ -12,6 +12,7 @@ from astro_gpu.core.determinism import MATCH_SEED, seeded_match
 from astro_gpu.stages import astrometry as am
 from astro_gpu.stages.astrometry import AstrometryParams
 from tests.test_astrometry_search import NDEC0, NH, NRA0, NW, _ngc7000
+from tests.skyfield import no_file_solution
 
 TIMINGS = {"first_solution_s"}      # seconds measured, not a result
 
@@ -37,7 +38,7 @@ def _solve(tmp_path, monkeypatch, gs, gm, det):
     monkeypatch.setattr(am, "_asterion_solution", lambda *a: None)     # FLOAT's own match, Asterion installed or not
     tmp_path.mkdir(exist_ok=True)
     metrics = {}
-    ctx = SimpleNamespace(load_json=lambda stage, name: {"scale": 1.0},
+    ctx = SimpleNamespace(input=no_file_solution, load_json=lambda stage, name: {"scale": 1.0},
                           load=lambda *a, **k: np.zeros((3, NH, NW), np.float32), log=lambda m, level="info": None,
                           progress=lambda *a, **k: None, metric=lambda k, v: metrics.__setitem__(k, v),
                           out=lambda n: tmp_path / n, metric_of=lambda *a, **k: None)
