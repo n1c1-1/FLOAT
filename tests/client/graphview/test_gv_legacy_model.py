@@ -640,8 +640,7 @@ def test_the_colour_block_has_one_factor_per_colour_and_no_choice_of_correction(
     select_node(page, node(page, "couleur"))
     settle(world["w"], page)
     rows = {r.r["key"]: r for r in live_rows(page)}
-    assert "color.white_temp" in rows and "color.correction" not in rows
-
+    assert "color.white_ref" in rows and "color.correction" not in rows and "color.white_temp" not in rows
 
 def test_a_settings_row_changes_marks_and_goes_back_to_the_suggestion(world, model, page):
     model.set_param(model.view(1), "gradient", "degree", 3)

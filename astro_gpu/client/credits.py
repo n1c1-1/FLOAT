@@ -85,6 +85,13 @@ DATA_SOURCES: list[dict] = [
          use="Dark nebula names for the target search (shipped with the program).", licence="CDS",
          link="https://vizier.cds.unistra.fr/viz-bin/VizieR?-source=VII/7A",
          cite="Lynds 1962, ApJS 7, 1."),
+    dict(name="White reference spectra", by="M. Polletta et al. (SWIRE template library); A. J. Pickles (stellar "
+                                            "spectral flux library); compiled by the SPCC database authors",
+         version="SPCC database commit 304efb29 (31 October 2026)",
+         use="The spectra the colour calibration renders white: an average spiral galaxy, a G2V star (shipped with "
+             "the program).",
+         licence="GPL-3.0", link="https://gitlab.com/free-astro/siril-spcc-database",
+         cite="Polletta et al. 2007, ApJ 663, 81; Pickles 1998, PASP 110, 863."),
     dict(name="NSNS DR0.2 H-alpha", by="Stefan Ziegenbalg",
          use="The H-alpha reference of the background in the northern sky.",
          licence="CC BY-NC-SA 4.0", link="http://www.simg.de/nebulae3/dr0_2",

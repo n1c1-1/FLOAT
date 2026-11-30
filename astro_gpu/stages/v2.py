@@ -30,7 +30,9 @@ RETIRED: dict[str, frozenset[str]] = {
     "stack": frozenset({"rejection", "weighting", "normalisation", "scale_rule", "gain", "read_noise",
                         "core_tolerance"}),
     "register": frozenset({"channel_align", "fwhm_method"}),
-    "color": frozenset({"correction", "hii_weight", "camera_profile", "synthetic_weight", "profile_tolerance"}),
+    # white_temp: the white reference is a spectrum of Siril's database (white_ref), Siril offers no blackbody
+    "color": frozenset({"correction", "hii_weight", "camera_profile", "synthetic_weight", "profile_tolerance",
+                        "white_temp"}),
     "background": frozenset({"sky_order", "large_scale_px"}),
     # the network trained from scratch on each image, replaced by the pretrained one (stages/denoise.py)
     # and the automatic adaptation of the monochrome stacks of few frames (issue #45)

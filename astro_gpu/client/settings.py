@@ -216,12 +216,7 @@ CATALOG = {
     ],
     "couleur": [
         ("White reference", [
-            N("color", "white_ref", "White reference", "choice", "The Sun",
-              "What should appear white.",
-              choices=["The Sun", "Average of the field stars", "Average spiral galaxy", "Custom temperature"],
-              reason=AS_TODAY),
-            E("color", "white_temp", label="White temperature",
-              help="The temperature of this reference; 5778 K is that of the Sun."),
+            E("color", "white_ref"),
             N("color", "neutral_zone", "Background area", "choice", "Automatic: nebula-free",
               "Where the sky background is made neutral grey.",
               choices=["Automatic: nebula-free", "Drawn on the image"], reason=AS_TODAY),
@@ -337,8 +332,6 @@ TIPS = {
                                  "bright stars.",
     ("calibrate", "workers"): "By default, the number of CPU cores minus two (12 at most).",
     ("color", "aperture"): "About twice the star size; larger, it is safer in poor seeing, but noisier.",
-    ("color", "white_temp"): "This is the physical calibration; the render can still warm or cool the image without "
-                             "touching it.",
     ("inventory", "max_lights"): "Useful for a quick test of the whole chain; keep 0 for the real run.",
     ("register", "detect_sigma"): "Lower it (5) for very short or very faint frames; raise it in very dense Milky Way "
                                   "fields to keep only clean stars.",

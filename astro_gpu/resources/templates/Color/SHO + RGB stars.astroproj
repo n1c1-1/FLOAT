@@ -633,7 +633,7 @@
      "color": {
       "min_stars": 50,
       "on_failure": "fallback",
-      "white_temp": 5778.0
+      "white_ref": "spiral_galaxy"
      }
     },
     "pause": false,

@@ -7,7 +7,7 @@ import numpy as np
 def test_spectra_of_two_grids_are_brought_to_one(tmp_path, monkeypatch):
     """The Catalogues step reads spectra of two grids (the 2 nm sampled ones of the extract, the 10 nm ones an earlier
     version cached): one grid, 400-800 nm every 10 nm, for all."""
-    from astro_gpu.core import skycache, sirilcat
+    from astro_gpu.core import sirilcat, skycache
     from astro_gpu.stages import catalogs
     monkeypatch.setenv("ASTRO_GPU_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(skycache.Path, "home", classmethod(lambda cls: tmp_path / "userhome"))
@@ -51,8 +51,36 @@ def test_the_stars_white_balance_brings_the_white_reference_to_white():
     assert star_white_balance(m[:10], e[:10])["k"].tolist() == [1.0, 1.0, 1.0]           # too few stars: none
 
 
+def test_the_white_references_are_the_shipped_spectra_an_average_spiral_galaxy_by_default():
+    """The white reference is Siril's: by default its average spiral galaxy, or a G2V star; no blackbody. Integrated on
+    the stars' wavelengths like their spectra, the G2V star is near the Sun's colour and the galaxy is warmer (redder,
+    about 5200 K): with it as white, a Sun-like star comes out slightly blue and a spiral galaxy white."""
+    import colour
+    import pytest
+    from pydantic import ValidationError
+
+    from astro_gpu.stages.color import WHITE_REFS, XYZ_TO_SRGB, ColorParams, bradford, white_spectrum, white_xyz
+    assert ColorParams().white_ref == "spiral_galaxy" and set(WHITE_REFS) == {"spiral_galaxy", "sun"}
+    assert "white_temp" not in ColorParams.model_fields
+    with pytest.raises(ValidationError):
+        ColorParams(white_ref="blackbody")
+    lam, f = white_spectrum("spiral_galaxy")
+    assert lam[0] < 336 and lam[-1] > 1020 and (f > 0).all()           # it covers the Gaia XP range, in nm
+    cct = {r: colour.temperature.xy_to_CCT(colour.XYZ_to_xy(white_xyz(r)), "McCamy 1992") for r in WHITE_REFS}
+    assert 5700 < cct["sun"] < 6300, cct
+    assert 4900 < cct["spiral_galaxy"] < 5500 and cct["sun"] - cct["spiral_galaxy"] > 500, cct
+    w = white_xyz("spiral_galaxy")
+    assert abs(w[1] - 1) < 1e-12
+    d65 = colour.xy_to_XYZ(colour.CCS_ILLUMINANTS["CIE 1931 2 Degree Standard Observer"]["D65"])
+    sun = XYZ_TO_SRGB @ bradford(w, d65) @ white_xyz("sun")
+    assert sun[2] > sun[1] > sun[0]                                    # a G2V star, the galaxy white: bluish
+    grid10 = np.arange(400.0, 801.0, 10.0)                             # the older 10 nm spectra: their own grid
+    assert np.allclose(white_xyz("spiral_galaxy", grid10), w, atol=0.02)
+
+
 def test_a_mono_image_has_no_colours_to_calibrate_before_any_star_count(tmp_path):
     import pytest
+
     from astro_gpu.core.stage import StageError
     from astro_gpu.core.workflow import MONO_NO_COLOUR
     from astro_gpu.stages.color import Color, ColorParams

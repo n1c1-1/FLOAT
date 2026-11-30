@@ -2,9 +2,9 @@
 
 The colours of a few thousand isolated stars of the field are measured on the stack (aperture photometry, local
 background) and compared with the colours their Gaia XP spectra give in the output's RGB (linear sRGB, the white
-reference ``white_temp`` rendered neutral). For red and blue, a robust straight line through the stars (measured
-colour ratio against the catalogue's) gives the factor that brings the white reference to neutral; green is 1. The
-camera's channels are not mixed: this is the white balance of the photometric calibrations of the reference program and the reference processing suite
+reference ``white_ref`` rendered neutral: by default Siril's, an average spiral galaxy, ``WHITE_REFS``). For red and
+blue, a robust straight line through the stars (measured colour ratio against the catalogue's) gives the factor that
+brings the white reference to neutral; green is 1. The camera's channels are not mixed: this is the white balance of the photometric calibrations of the reference program and the reference processing suite
 (PCC, SPCC). An earlier version also reconstructed the sensor's sensitivity curves from the stars and fitted a colour
 matrix on them; the matrix mixed the channels arbitrarily where the stars do not constrain it (emission lines: the
 H-alpha of the Rosette and of the Heart came out magenta) and was taken out.
@@ -78,6 +78,12 @@ SIRIL_APERTURE_MARGIN = 0.5
 #: the full range of a linear image read by the Image block: a file's values put on the 16-bit scale
 #: (stages/image.py), Siril's unsigned 16-bit range; an image already stretched holds 0-1
 FULL_RANGE = 65535.0
+#: the white references (``white_ref``): the spectra of Siril's spectrophotometric colour calibration database
+#: (gitlab.com/free-astro/siril-spcc-database, wb_refs/, GPL-3.0), shipped unchanged in resources/white_refs (its
+#: README): "spiral_galaxy", Siril's default "Average Spiral Galaxy" (the SWIRE templates, Polletta et al. 2007, ApJ
+#: 663, 81); "sun", "Star, type G2(v)" (Pickles 1998, PASP 110, 863). Siril offers no blackbody
+WHITE_REFS = {"spiral_galaxy": "Average_spiral_galaxy.json", "sun": "Star_g2v.json"}
+WHITE_REF_DIR = Path(__file__).resolve().parents[1] / "resources" / "white_refs"
 
 
 class ColorParams(StageParams):
@@ -96,16 +102,23 @@ class ColorParams(StageParams):
     aperture: float = P(5.0, label="Photometry aperture", level=ADVANCED, ge=1.5, le=30, step=0.5, unit="px",
                         help="Radius of the circular aperture used to measure the colour stars on the stack.",
                         tip="About twice the star FWHM; larger apertures are safer with poor seeing but noisier.")
-    white_temp: float = P(5778.0, label="White reference", ge=3000, le=12000, step=100, unit="K",
-                          help="Colour temperature rendered as neutral white. 5778 K is the Sun: a G2V star appears "
-                               "white, hotter stars blue, cooler stars orange, as in professional colour images.",
-                          tip="This is the physical calibration; the final rendering tab can still warm or cool "
-                              "the image without touching this.")
+    white_ref: str = P("spiral_galaxy", label="White reference", choices=list(WHITE_REFS),
+                       help="The spectrum rendered as neutral white. Spiral galaxy: the average spectrum of spiral "
+                            "galaxies, so that a galaxy's old and young stars together come out white, the stars of "
+                            "the field each with its colour. Sun: a star of the Sun's type (G2V) comes out white, a "
+                            "galaxy slightly warmer.",
+                       tip="This is the physical calibration; Post can still warm or cool the image without "
+                           "touching it.")
 
     @field_validator("on_failure")
     @classmethod
     def _on_failure(cls, v: str) -> str:
         return check_choice("on_failure", v, ON_FAILURE)
+
+    @field_validator("white_ref")
+    @classmethod
+    def _white_ref(cls, v: str) -> str:
+        return check_choice("white_ref", v, WHITE_REFS)
 
 
 class Color(Stage):
@@ -124,7 +137,9 @@ class Color(Stage):
     # range), no longer above 45 % of the image's brightest pixels; 8: no balance guessed from the image when the stars
     # cannot calibrate (factors 1), none either after filters put in one flux system by their headers' calibration
     # 9: none after a combination whose colours are made per filter (factors 1, said)
-    version = "9"
+    # 10: the white reference is a spectrum of Siril's database, by default its average spiral galaxy (it was a 5778 K
+    # blackbody), integrated on the stars' wavelengths like their spectra
+    version = "10"
     key_label = "6"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
     def auto(self, ctx: Context) -> dict[str, Auto]:
@@ -172,7 +187,7 @@ class Color(Stage):
             self.fall_back(ctx, p, FALLBACK_STARS.format(why=why), why)
             return
         ctx.progress(0.5, f"white balance on {len(idx)} stars")
-        W_ref = white_xyz(p.white_temp)
+        W_ref = white_xyz(p.white_ref, xp["lam"])
         W_d65 = colour.xy_to_XYZ(colour.CCS_ILLUMINANTS["CIE 1931 2 Degree Standard Observer"]["D65"])
         to_out = XYZ_TO_SRGB @ bradford(W_ref, W_d65)          # XYZ -> the output's RGB, the white reference neutral
         expected = xp["xyz"][idx] @ to_out.T
@@ -419,9 +434,34 @@ def star_fit(xp, table, why, idx, M, to_out) -> dict[str, np.ndarray]:
             "cam_pred": out_rgb @ np.linalg.inv(np.asarray(M, float)).T, "M_xyz": np.asarray(M, float)}
 
 
-def white_xyz(T: float = 5778.0) -> np.ndarray:
-    import colour
-    xyz = colour.sd_to_XYZ(colour.sd_blackbody(T))
+def white_spectrum(ref: str = "spiral_galaxy") -> tuple[np.ndarray, np.ndarray]:
+    """A white reference of ``WHITE_REFS`` as the database gives it: (wavelengths in nm, relative flux per
+    wavelength)."""
+    import json
+    if ref not in WHITE_REFS:
+        raise StageError(f"unknown white reference {ref!r} (known: {', '.join(WHITE_REFS)})")
+    d = json.loads((WHITE_REF_DIR / WHITE_REFS[ref]).read_text(encoding="utf-8"))[0]
+    lam = np.asarray(d["wavelength"]["value"], float)
+    scale = {"angstrom": 0.1, "nm": 1.0, "micrometer": 1e3, "m": 1e9}[d["wavelength"].get("units", "angstrom")]
+    return lam * scale, np.asarray(d["values"]["value"], float)
+
+
+def white_xyz(ref: str = "spiral_galaxy", lam=None) -> np.ndarray:
+    """The XYZ of a white reference (Y = 1), integrated as the stars' Gaia XP spectra are (stages/catalogs._xyz) on
+    their wavelengths ``lam`` (nm; by default the catalogue's 2 nm grid, 336-1020 nm). As Siril does
+    (src/algos/spcc.c, init_xpsampled_from_library), the reference is brought to those wavelengths by Akima
+    interpolation, 0 outside its range. Its values are a flux per wavelength like the stars' spectra: Siril multiplies
+    both by the wavelength to count photons (src/io/spcc_json.c for the references, src/algos/spcc.c flux_to_relcount
+    for the stars), a factor common to the two that the CIE colour of an energy spectrum leaves out."""
+    from scipy.interpolate import Akima1DInterpolator
+
+    from .catalogs import _xyz
+    x, n = white_spectrum(ref)
+    lam = np.arange(336.0, 1021.0, 2.0) if lam is None or len(lam) == 0 else np.asarray(lam, float)
+    inside = (lam >= x[0]) & (lam <= x[-1])
+    f = np.zeros_like(lam)
+    f[inside] = np.maximum(Akima1DInterpolator(x, n)(lam[inside]), 0.0)
+    xyz = _xyz(lam, f[None])[0]
     return xyz / xyz[1]
 
 

@@ -142,7 +142,7 @@ def test_a_classic_stack_is_named_by_its_method_and_its_settings_have_their_unit
     settings in the Recipe, and values without their unit (8,4 for a pixel of 8.4 µm)."""
     from astro_gpu import api
     params = {"stack": {"method": "classic", "scale": 2.0, "classic_rejection": "auto"},
-              "astrometry": {"pixel_um": 8.4, "dec": 61.11}, "color": {"white_temp": 6500.0, "aperture": 4.0}}
+              "astrometry": {"pixel_um": 8.4, "dec": 61.11}, "color": {"white_ref": "sun", "aperture": 4.0}}
     monkeypatch.setattr(api, "stage_outputs", lambda _p, _w, stage, _which: SimpleNamespace(params=params[stage]))
     d = data()
     d.settings = rep._settings(None, 1, ("stack", "astrometry", "color"), "current", d.units)
@@ -153,7 +153,7 @@ def test_a_classic_stack_is_named_by_its_method_and_its_settings_have_their_unit
     finally:
         i18n.set_language("en")
     assert "Empilement (Classique)" in t and "(drizzle)" not in t
-    assert "8,4 µm" in t and "6500 K" in t and "4 px" in t and "61,11°" in t and "Déc centre" in t
+    assert "8,4 µm" in t and "Soleil (G2V)" in t and "4 px" in t and "61,11°" in t and "Déc centre" in t
 
 
 def test_the_figures_are_numbered_in_order_after_the_final_image(qapp, monkeypatch):

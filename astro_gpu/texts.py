@@ -510,8 +510,9 @@ CHOICE_TEXTS: dict[str, str] = {
     "gesdt": "Generalized ESD test",
     # the Classic method's combinations (core/rejection_classic.COMBINATIONS)
     "mean": "Mean (with rejection)", "median": "Median", "maximum": "Maximum", "minimum": "Minimum", "sum": "Sum",
-    # the colour stage's correction (stages/color.py)
+    # the colour stage's correction and white references (stages/color.py)
     "full": "Full correction", "per_colour": "One factor per colour",
+    "spiral_galaxy": "Spiral galaxy", "sun": "Sun (G2V)",
     # the Gradient block's methods (stages/gradient.py)
     "polynomial": "Polynomial", "rbf": "RBF", "automatic": "Automatic",
     # the combinations' lightness and colour smoothing (stages/combine.py)

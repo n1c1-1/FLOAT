@@ -529,7 +529,7 @@ class ColorFit:
     """The colour calibration's fit: ``stars``, ``matrix`` (3, 3) camera -> linear sRGB as applied (M.npy), ``stats``
     (stars, used, rejected {reason: count}, chromaticity_residual and residual_p90 of the used stars, response_source,
     fit_residual, fit_agreement_pct, matrix_xyz: the fitted camera -> XYZ matrix up to its scale, aperture,
-    white_temp, computed: "stage" or "again" (measured again on the stack for an older result))."""
+    white_ref (None for a result made before the block kept it), computed: "stage" or "again" (measured again on the stack for an older result))."""
 
     stars: list[StarFit] = field(default_factory=list)
     matrix: Any = None
@@ -2981,7 +2981,7 @@ def color_fit(p: Project2, wf: int | Workflow, which: str = "current") -> ColorF
     metrics, params = m.get("metrics") or {}, m.get("params") or {}
     out = ColorFit(matrix=np.load(d / "M.npy") if (d / "M.npy").is_file() else None)
     aperture = _num(params.get("aperture")) or ColorParams().aperture
-    white_temp = _num(params.get("white_temp")) or ColorParams().white_temp
+    white_ref = params.get("white_ref")
     source_kind = str(metrics.get("response_source") or "")
     cat_dir = _upstream(p, wf, d, "catalogs", which)
     computed = "stage"
@@ -2991,7 +2991,7 @@ def color_fit(p: Project2, wf: int | Workflow, which: str = "current") -> ColorF
         source_kind = str(t.get("source_kind", source_kind))
     else:                                            # a result made before the stage kept its stars: run it again
         out.missing.append(_missing("the fit of each star", "color"))
-        out.stats = {"response_source": source_kind, "aperture": aperture, "white_temp": white_temp}
+        out.stats = {"response_source": source_kind, "aperture": aperture, "white_ref": white_ref}
         return out
     bprp = dg.bp_rp(cat_dir, t["source"])
     flux, cam_pred = np.asarray(t["flux"], float), np.asarray(t["cam_pred"], float)
@@ -3023,7 +3023,7 @@ def color_fit(p: Project2, wf: int | Workflow, which: str = "current") -> ColorF
                  "fit_agreement_pct": metrics.get("fit_agreement_pct"),
                  "profile_agreement_pct": metrics.get("profile_agreement_pct"),
                  "matrix_xyz": np.asarray(t["M_xyz"], float).tolist(), "aperture": aperture,
-                 "white_temp": white_temp, "computed": computed}
+                 "white_ref": white_ref, "computed": computed}
     return out
 
 

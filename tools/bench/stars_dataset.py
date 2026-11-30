@@ -130,7 +130,7 @@ def user_white_balance(name: str, stack_dir: Path) -> dict:
     stack minus its gradient, its Gaia XP stars (its catalogue result), the stage's photometry and fit."""
     import colour as colour_lib
 
-    from astro_gpu.stages.color import XYZ_TO_SRGB, bradford, colour_star_table, star_white_balance, white_xyz
+    from astro_gpu.stages.color import XYZ_TO_SRGB, ColorParams, bradford, colour_star_table, star_white_balance, white_xyz
     store = USER / name / "store"
     cats = sorted((store / "catalogs").glob("*/gaia_xp.npz"), key=lambda f: f.stat().st_mtime)
     if not cats:
@@ -144,7 +144,8 @@ def user_white_balance(name: str, stack_dir: Path) -> dict:
     if len(idx) < 50:
         return {}
     w_d65 = colour_lib.xy_to_XYZ(colour_lib.CCS_ILLUMINANTS["CIE 1931 2 Degree Standard Observer"]["D65"])
-    expected = np.asarray(xp["xyz"], float)[idx] @ (XYZ_TO_SRGB @ bradford(white_xyz(5778.0), w_d65)).T
+    white = white_xyz(ColorParams().white_ref, xp["lam"])            # the stage's default white reference
+    expected = np.asarray(xp["xyz"], float)[idx] @ (XYZ_TO_SRGB @ bradford(white, w_d65)).T
     wb = star_white_balance(table[idx], expected)
     return {"k": [round(float(v), 4) for v in wb["k"]], "stars": wb["stars"], "source": "computed here (Color stage)"}
 
