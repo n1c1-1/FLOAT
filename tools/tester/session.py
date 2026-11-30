@@ -4,7 +4,8 @@
                       [--project <path>] [--onscreen]
 
 The window is not shown on the screen (unless --onscreen). The session has its own settings folder inside the session
-dir, so it never reads or writes anyone's own settings or recent projects. It prints the first screenshot when ready.
+dir, so it never reads or writes anyone's own settings or recent projects; its cache of calibrated frames is in the
+session dir too (``cache``), unless the tester sets another. It prints the first screenshot when ready.
 A session with no command for 30 minutes ends by itself; `do.py <session dir> quit` ends it at once.
 """
 from __future__ import annotations
@@ -22,6 +23,30 @@ sys.path.insert(0, str(HERE))
 import do  # noqa: E402
 
 GAIA = Path.home() / ".astro_gpu" / "cache" / "gaia_extracts"     # the star catalogue installed on this machine
+
+
+def session_settings(sdir: Path, lang: str) -> Path:
+    """The session's own settings file (``<sdir>/settings/astro_gpu/settings.json``), written: the language; the
+    folder of its new projects (``<sdir>/projects``) and its cache of calibrated frames (``<sdir>/cache``) unless the
+    tester chose others in an earlier start of the same session. Returns the file."""
+    settings = sdir / "settings" / "astro_gpu" / "settings.json"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    if settings.exists():
+        try:
+            data = json.loads(settings.read_text(encoding="utf-8"))
+        except ValueError:
+            data = {}
+    else:
+        data = {}
+    data["language"] = lang
+    projects = sdir / "projects"                     # where the session's new projects go unless the tester browses
+    projects.mkdir(exist_ok=True)
+    data.setdefault("last_folder", projects.as_posix())
+    # the calibrated frames of the session's projects: inside the session, not in the user's own cache (the setting's
+    # default, in the home folder)
+    data.setdefault("cache_dir", (sdir / "cache").as_posix())
+    settings.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    return settings
 
 
 def main():
@@ -50,20 +75,7 @@ def main():
             return 0
     w, h = (int(v) for v in a.size.lower().split("x"))
     appdata = sdir / "settings"
-    settings = appdata / "astro_gpu" / "settings.json"
-    settings.parent.mkdir(parents=True, exist_ok=True)
-    if settings.exists():
-        try:
-            data = json.loads(settings.read_text(encoding="utf-8"))
-        except ValueError:
-            data = {}
-    else:
-        data = {}
-    data["language"] = a.lang
-    projects = sdir / "projects"                     # where the session's new projects go unless the tester browses
-    projects.mkdir(exist_ok=True)
-    data.setdefault("last_folder", projects.as_posix())
-    settings.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    settings = session_settings(sdir, a.lang)
     (sdir / "screen.json").write_text(json.dumps({"screens": [
         {"name": "tester", "x": 0, "y": 0, "width": w, "height": h, "logicalDpi": 96, "logicalBaseDpi": 96,
          "dpr": 1}]}), encoding="utf-8")
