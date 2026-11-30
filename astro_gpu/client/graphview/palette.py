@@ -207,6 +207,11 @@ class Card(QFrame):
 
     def mouseReleaseEvent(self, e):                                   # noqa: N802
         pressed, self._press = self._press, None
+        if self.kind != "combine" and pressed is not None and e.button() == Qt.LeftButton:
+            if getattr(self, "_click", None) is None:      # a click on a tool applies it to the block selected, once
+                self._click = QTimer(self, singleShot=True, interval=QApplication.doubleClickInterval())   # the
+                self._click.timeout.connect(lambda: self.palette.click(self.kind))     # double-click is not coming
+            self._click.start()
         if self.kind == "combine" and pressed is not None and e.button() == Qt.LeftButton and self.enabled:
             if getattr(self, "_flyout", None) is None:     # today's flyout of the combination's types, once the
                 self._flyout = QTimer(self, singleShot=True, interval=QApplication.doubleClickInterval())
@@ -216,6 +221,8 @@ class Card(QFrame):
     def mouseDoubleClickEvent(self, e):                               # noqa: N802
         if getattr(self, "_flyout", None) is not None:
             self._flyout.stop()
+        if getattr(self, "_click", None) is not None:
+            self._click.stop()
         if self.enabled:
             self.palette.double_click(self.kind)
         elif self.reason:
@@ -492,6 +499,27 @@ class Palette(QScrollArea):
             bridge.add_combination(row=r.id if r is not None else None)
         else:
             bridge.act("add_block", kind=kind, row=r.id if r is not None else None)
+
+    def click(self, kind):
+        """A card clicked while a block is selected: it goes right after that block, as a drop on the place lit there
+        would put it (same rules, same refusals, said in words); with nothing selected, a click chooses nothing."""
+        sel = self.bridge.selected
+        if sel is None or sel not in self.bridge.graph.blocks or kind in ("session", "image", "combine"):
+            return None
+        row = self.bridge.row_of(sel)
+        if row is None or sel not in row.blocks:
+            return None
+        card = self.cards.get(kind)
+        if card is not None and not card.enabled and card.reason:
+            self.bridge.toast.emit(_capital(card.reason))
+            return None
+        for pl in self.bridge.places(kind=kind):
+            at = pl.op[1].get("at") or {}
+            if pl.kind == "insert" and at.get("row") == row.id and at.get("after") == sel:
+                return self.bridge.drop(pl)
+        from .style import kind_title
+        self.bridge.toast.emit(_capital(_("{block} cannot go after this block")).format(block=kind_title(kind)))
+        return None
 
     def combination_types(self, card, run=True):
         """The Combination card's flyout (graph.py GroupFlyout): the application's combination recipes (S-H-O, HOO,
