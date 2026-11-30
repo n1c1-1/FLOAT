@@ -156,6 +156,20 @@ def warp(a: np.ndarray, wp, nearest: bool = False) -> np.ndarray:
                      borderMode=cv2.BORDER_CONSTANT, borderValue=0)
 
 
+def covered_after(wp, weight: np.ndarray) -> np.ndarray:
+    """(H, W) bool on the reference grid: the pixels whose bicubic resampling reads covered pixels of the image only
+    (``weight`` > 0 in every colour, the stack's own coverage): its 4 x 4 neighbourhood wholly inside the image and its
+    data. A pixel whose neighbourhood reaches past the image's edge or into its uncovered pixels takes their 0 into its
+    value (NGC 6946's G: the last aligned row 3 ADU above the sky, 8 times its noise, a line on the combination).
+    An uncovered pixel inside the image (a drizzle drop's hole in one colour) counts as covered, as the stack's
+    coverage counts it (gradient.coverage): only the uncovered areas reaching the image's border are left out."""
+    from scipy import ndimage
+    w = weight if weight.ndim == 2 else weight.min(0)
+    inside = ndimage.binary_fill_holes(w > 0)
+    # 1 exactly where every tap is covered: an uncovered one takes its weight off the sum, a negative lobe's included
+    return np.abs(warp(inside.astype(np.float32), wp) - 1.0) <= 1e-4
+
+
 #: why a block has no reference yet (the runner leaves it and what follows out; the graph greys it)
 NO_REFERENCE = "reference to wire"
 #: why a block that reads the plate solution has none: its workflow has no Astrometry block and the reference wire leaves
@@ -187,8 +201,8 @@ class AlignOn(Stage):
                    "plate solutions; the blocks after it read the aligned image.")
     deps = ("stack",)
     Params = AlignOnParams
-    version = "2"
-    key_label = "2"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
+    version = "3"       # 3: the valid area is where the bicubic resampling reads covered pixels only (covered_after)
+    key_label = "2"    # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
     def run(self, ctx: Context, p: AlignOnParams) -> None:
         ref = p.reference or {}
@@ -228,8 +242,9 @@ class AlignOn(Stage):
             ctx.log(f"aligned through {n} stars, residual {rms:.2f} px")
             ctx.metric("matched_stars", int(n))
             ctx.metric("residual_px", round(float(rms), 3))
-        valid = warp(np.ones(full.shape[-2:], np.float32), wp, nearest=True) > 0.5
         sdir = Path(ctx.project.stage_dir("stack"))
+        valid = covered_after(wp, np.asarray(ctx.load("stack", "drz_weight.npy")) if (sdir / "drz_weight.npy").is_file()
+                              else np.ones(full.shape[-2:], np.float32))
         for i, (name, nearest) in enumerate(RESAMPLED):
             if not (sdir / name).is_file():
                 continue

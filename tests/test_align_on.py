@@ -44,14 +44,14 @@ def positions(a):
     return c[:, :2]
 
 
-def stack_dir(folder, img, halves=True, stretched=False):
+def stack_dir(folder, img, halves=True, stretched=False, weight=None):
     """A result folder as Stacking (or an Image block) writes it."""
     folder.mkdir(parents=True)
     np.save(folder / "drz_full.npy", img)
     if halves:
         np.save(folder / "drz_A.npy", img)
         np.save(folder / "drz_B.npy", img)
-    np.save(folder / "drz_weight.npy", np.ones_like(img))
+    np.save(folder / "drz_weight.npy", np.ones_like(img) if weight is None else weight)
     np.save(folder / "saturation.npy", np.zeros((2,) + img.shape[1:], np.uint8))
     meta = {"scale": 1.0, "width": img.shape[2], "height": img.shape[1]}
     (folder / "drz_meta.json").write_text(json.dumps(meta | ({"stretched": True} if stretched else {})))
@@ -90,6 +90,33 @@ def test_an_image_lands_on_the_reference_through_its_stars(tmp_path, angle, scal
     assert (got_img[:, ~valid] == 0).all()
     meta = json.loads((out / "drz_meta.json").read_text())
     assert (meta["width"], meta["height"], meta["aligned_on"]) == (W, H, 2)
+
+
+def test_the_valid_area_is_where_the_resampling_reads_covered_pixels_only(tmp_path):
+    """A pixel whose bicubic neighbourhood reaches past the image's edge or into the rows its stack does not cover takes
+    their 0 into its value (NGC 6946's G: its last aligned row 3 ADU above the sky, a line on the combination): it is
+    left out of the valid area (0 in every file), and every pixel kept is the sky or a star, none dragged to 0 nor
+    above it."""
+    stars = field()
+    ref, _ = render(stars, (H, W))
+    img, _ = render(stars, (H, W), 0, 1, (11.3, -7.8), seed=3)
+    weight = np.ones_like(img)
+    weight[:, :, -7:] = 0                                         # columns its frames do not cover
+    img[:, :, -7:] = 0
+    weight[:, 150:152, 300:302] = 0                               # a hole inside: covered, as the stack's coverage says
+    out = align(tmp_path, img, ref, weight=weight)
+    from scipy import ndimage
+    got = np.load(out / "drz_full.npy")[1]
+    valid = ndimage.binary_fill_holes(np.load(out / "drz_weight.npy")[1] > 0)
+    assert (got[~valid] == 0).all() and valid.mean() > 0.9
+    sky, noise = 0.02, 0.0008
+    assert got[valid].min() > sky - 6 * noise                     # no valid pixel pulled towards 0
+    rows = np.where(valid.any(1))[0]
+    cols = np.where(valid.any(0))[0]
+    for line in (got[rows[0], valid[rows[0]]], got[rows[-1], valid[rows[-1]]],
+                 got[valid[:, cols[0]], cols[0]], got[valid[:, cols[-1]], cols[-1]]):
+        assert abs(np.median(line) - sky) < 2 * noise, np.median(line)
+    assert (got[154:163, 284:294] != 0).all()                     # around the inside hole (moved by the shift): kept
 
 
 def test_it_writes_the_files_of_the_stage_it_reads_on_the_references_grid(tmp_path):

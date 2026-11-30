@@ -92,6 +92,45 @@ def test_a_stack_of_frames_keeps_its_denoise_untouched():
     assert not dn.single_image(Ctx())
 
 
+def test_an_uncovered_band_is_not_spread_over_the_covered_rows_and_stays_uncovered(tmp_path):
+    """An aligned filter's stack has rows no frame covers (0, weight 0) where Align on had no data: the network saw the
+    step from the sky to 0 and spread it over the covered rows next to it (NGC 6946's G: two rows at 19 and 58 times the
+    sky noise, a line on the combination). Hidden from it, the rows next to the band are sky like the others, and the
+    band stays 0 for the blocks after."""
+    rng = np.random.default_rng(3)
+    sig = noisy_image(sigma=0.0)
+    A = sig + 0.006 * rng.standard_normal(sig.shape).astype(np.float32)
+    B = sig + 0.006 * rng.standard_normal(sig.shape).astype(np.float32)
+    weight = np.ones_like(sig)
+    weight[:, H - 12:] = 0
+    weight[:, :, :9] = 0
+    for a in (A, B):
+        a[weight == 0] = 0
+    full = ((A + B) / 2).astype(np.float32)
+    d = tmp_path / "p"
+    (d / "stack").mkdir(parents=True)
+    for k, v in (("A", A), ("B", B), ("full", full), ("weight", weight)):
+        np.save(d / "stack" / f"drz_{k}.npy", v)
+    (d / "stack" / "drz_meta.json").write_text(json.dumps({"scale": 1.0, "source": "frames"}))
+
+    class Pr:
+        root, logs, scratch = d, d / "logs", d / "scratch"
+
+        def stage_dir(self, s):
+            return d / s
+    Pr.logs.mkdir()
+    den = dn.Denoise()
+    den.run(Context(Pr(), den, Journal(Pr.logs), "cpu"), dn.DenoiseParams(fast=True))
+    out = np.load(d / "denoise" / "n2n_full.npy")
+    assert (out[:, H - 12:] == 0).all() and (out[:, :, :9] == 0).all()        # still uncovered
+    sky = np.median(out[1, 100:H - 20, 40:])
+    noise = dn._noise(full[1, 100:H - 20, 40:])
+    edge = np.median(out[1, H - 14:H - 12, 40:], axis=1)                       # the two covered rows next to the band
+    assert np.all(np.abs(edge - sky) < 2 * noise), (edge, sky, noise)
+    left = np.median(out[1, 20:H - 20, 9:11], axis=0)
+    assert np.all(np.abs(left - sky) < 2 * noise), (left, sky, noise)
+
+
 def test_a_single_image_is_denoised_as_the_full_stack_of_its_halves(tmp_path):
     """The image of a stack, through the Image block, ends with the noise the half-stack path leaves its full stack (within
     10 %): the same network input for the same image. (On a crop of a real 1344-frame stack: 5.05 against 4.77 times

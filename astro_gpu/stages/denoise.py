@@ -34,7 +34,7 @@ from ..texts import WHY_NO_ADAPTED  # noqa: F401 - the text lives in the catalog
 from .gradient import image_in
 
 METHODS = ("pretrained", "adapted")
-#: the adaptation lengths: (steps, peak learning rate), as measured on the bench (docs/chantiers/debruitage.md §5)
+#: the adaptation lengths: (steps, peak learning rate), as measured on the bench (docs/chantiers/debruitage.md Â§5)
 ADAPTATIONS = {"short": (500, 2e-4), "long": (4000, 3e-4)}
 #: below this correlation of the noise between neighbouring pixels the session was not dithered: the pretrained
 #: network has not seen such noise (its pairs go from 0.09 to 0.42; the bench's undithered M8: 0.03)
@@ -100,7 +100,9 @@ class Denoise(Stage):
                    "data. Optionally adapted to this image first.")
     deps = ("stack",)
     Params = DenoiseParams
-    version = f"4-{MODEL_ID}"     # 4: the network's four passes (PASSES); 3: the sky level of each colour kept (keep_level)
+    # 5: the uncovered pixels hidden from the network (Uncovered); 4: the network's four passes (PASSES); 3: the sky
+    # level of each colour kept (keep_level)
+    version = f"5-{MODEL_ID}"
 
     #: the keys' label: FROZEN, never change it (core/stage.Stage.key_label). It was the version with the start of
     #: the network file's hash; the file's identity is now part of the algorithm version only (``version``)
@@ -156,9 +158,10 @@ class Denoise(Stage):
         net.eval()
         shifts = PASSES[:1] if p.fast else PASSES
         grey = (lambda a: np.repeat(a.mean(0, keepdims=True), 3, axis=0)) if mono else (lambda a: a)
-        d = apply_net(net, full, nm, bk, sg, dev, shifts=shifts, check=ctx.check_stop,
+        out = Uncovered(Wt)
+        d = apply_net(net, out.fill(full), out.fill(nm), bk, sg, dev, shifts=shifts, check=ctx.check_stop,
                       progress=lambda done, total: ctx.progress(0.98 * done / total, f"denoising the image: tile {done} of {total}"))
-        dF = keep_level(grey(d), full, Wt)
+        dF = out.restore(keep_level(grey(d), full, Wt), full)
         ctx.save("n2n_full.npy", dF)
         g0, g1 = _noise(full[1]), _noise(dF[1])
         ctx.metric("noise_before", round(g0, 3))
@@ -175,6 +178,10 @@ class Denoise(Stage):
         B = image_in(ctx, "B").img
         Wt = ctx.load("stack", "drz_weight.npy").astype(np.float32)
         bk, sg, nm = norm_params(A, Wt)
+        out = Uncovered(Wt)                          # the network sees no uncovered pixel
+        nm = out.fill(nm)
+        rawA, rawB = A, B
+        A, B = out.fill(A), out.fill(B)
         corr = noise_correlation(ctx.load("stack", "drz_A.npy", mmap=True), ctx.load("stack", "drz_B.npy", mmap=True))
         ctx.metric("noise_correlation", round(corr, 3))
         full = image_in(ctx).img
@@ -213,14 +220,17 @@ class Denoise(Stage):
         grey = (lambda a: np.repeat(a.mean(0, keepdims=True), 3, axis=0)) if mono else (lambda a: a)
         k = 0
         if p.keep_halves:                            # for a later Denoise block (issue #47)
-            for name, half in (("A", A), ("B", B)):
+            for name, half, raw in (("A", A, rawA), ("B", B, rawB)):
                 d = apply_net(net, half, nm, bk, sg, dev, shifts=shifts, check=ctx.check_stop,
                               progress=bar(k, "denoising the half-stacks"))
-                ctx.save(f"n2n_{name}.npy", keep_level(grey(d), half, Wt))
+                ctx.save(f"n2n_{name}.npy", out.restore(keep_level(grey(d), half, Wt), raw))
                 del d
                 k += 1
-        dF = keep_level(grey(apply_net(net, full, (nm / np.sqrt(2)).astype(np.float32), bk, sg, dev, shifts=shifts,
-                                         check=ctx.check_stop, progress=bar(k, "denoising the full stack"))), full, Wt)
+        del rawA, rawB
+        dF = keep_level(grey(apply_net(net, out.fill(full), (nm / np.sqrt(2)).astype(np.float32), bk, sg, dev,
+                                       shifts=shifts, check=ctx.check_stop,
+                                       progress=bar(k, "denoising the full stack"))), full, Wt)
+        dF = out.restore(dF, full)
         ctx.save("n2n_full.npy", dF)
         g0 = _noise(full[1])
         g1 = _noise(dF[1])
@@ -239,6 +249,42 @@ def single_image(ctx: Context) -> bool:
         return False
 
 
+
+
+class Uncovered:
+    """The pixels of a stack no frame covers (a weight of 0 in any colour: its border, or the band an Align on leaves
+    where the image has no data), hidden from the network: before it, each takes the value of the nearest covered pixel
+    (``fill``), so the network sees no step from the sky to 0, which it spread over the covered pixels next to it (two
+    rows of an aligned filter at 19 and 58 times its sky noise, a coloured line on the combination); after it, each gets
+    back the stack's own value (``restore``), so it stays uncovered for the blocks after."""
+
+    def __init__(self, weight: np.ndarray):
+        from scipy import ndimage
+        w = weight if weight.ndim == 2 else weight.min(0)
+        self.mask = ~(w > 0)
+        self.idx = None
+        if self.mask.any() and not self.mask.all():
+            self.idx = np.empty((2,) + self.mask.shape, np.int32)
+            ndimage.distance_transform_edt(self.mask, return_distances=False, return_indices=True, indices=self.idx)
+
+    def fill(self, a: np.ndarray) -> np.ndarray:
+        """``a`` (H, W) or (C, H, W), its uncovered pixels given the nearest covered one's value (a copy)."""
+        if self.idx is None:
+            return a
+        out = np.array(a, copy=True)
+        iy, ix = self.idx[0][self.mask], self.idx[1][self.mask]
+        if out.ndim == 2:
+            out[self.mask] = out[iy, ix]
+        else:
+            for c in range(out.shape[0]):
+                out[c][self.mask] = out[c][iy, ix]
+        return out
+
+    def restore(self, done: np.ndarray, src: np.ndarray) -> np.ndarray:
+        """``done`` (3, H, W) with ``src``'s values on the uncovered pixels, in place."""
+        if self.mask.any():
+            done[:, self.mask] = src[:, self.mask]
+        return done
 
 
 def keep_level(done: np.ndarray, src: np.ndarray, weight: np.ndarray, step: int = 7, rounds: int = 5,
