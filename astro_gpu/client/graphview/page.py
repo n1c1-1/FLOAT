@@ -554,6 +554,20 @@ class GraphPage(SidesHost, QWidget):
         if states or getattr(self, "_panel_shown", None) != self._panel_key():
             self.refresh_panel()                  # (asked by the gesture the panel already follows: not again)
         self.cost_toast()
+        self._tell_the_bar()
+
+    def _tell_the_bar(self):
+        """The window's bar says "to run: …" from the model's cost, which an edit changes only once its states are read,
+        after the gesture's own drawing told the window: the bar follows when that time changed (a Color block added
+        after a combination left the old duration)."""
+        s = self.s
+        try:
+            now = (s.total_seconds(), s.cost().jobs) if s is not None and getattr(s, "ready", False) else None
+        except Exception:  # noqa: BLE001 - the bar keeps what it said: never a failure of the page
+            return
+        if now != getattr(self, "_bar_said", None):
+            self._bar_said = now
+            self.changed.emit()                  # the window's request_refresh (app.py), once per change of the plan
 
     def refresh_panel(self):
         """The settings panel shows the block chosen (``SidesHost.refresh_panel``); while the project model's worker reads
