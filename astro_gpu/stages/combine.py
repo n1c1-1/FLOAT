@@ -77,14 +77,24 @@ is the HSV hue whose colour, at a display level of 0.6, has that Oklch hue: S II
 31.4 (57.1), O III 202.2 (244.7); from 0.3 to 0.9 they move by 4 degrees or less. The H-O defaults are the dual-band
 filter's usual mapping (H-alpha red, O III cyan: hues 0 and 180).
 
-Background neutralisation (step 3): an empty sky must map to (0, 0, 0) whatever the hues, so each channel's sky level
-is measured on the same sky pixels in every channel and subtracted in the linear data, before the balance. It is the
-first step of the narrow-band compositions (Rector et al. 2007 set the background of each filter's image to zero
-before the layers are coloured and added; the background neutralisation of the usual processing programs is the same operation
-on the colour channels). The input's own sky level is not enough: it is the median of the whole shown frame,
-nebulosity included, so it differs from one filter to the other by what the nebula adds, and the balance divides it by
-a factor ten to twenty times larger for a weak S II than for an H-alpha: a few tenths of a percent of offset in the S II
-became a red or cyan cast of the whole sky (set 56: 8 times the sky's own noise).
+Background neutralisation (step 3): an empty sky must map to (0, 0, 0) whatever the hues, so each channel's background
+level is measured and subtracted in the linear data, before the balance. It is the first step of the narrow-band
+compositions (Rector et al. 2007 set the background of each filter's image to zero before the layers are coloured and
+added; the background neutralisation of the usual processing programs is the same operation on the colour channels).
+The level is Siril's background reference, the one its colour calibrations subtract (get_stats_coefficients in
+src/algos/photometric_cc.c; siril.readthedocs.io, "Commands", pcc: "Background reference outlier tolerance can be
+specified in sigma units using -bgtol=lower,upper", "these default to -2.8 and +2.0"): per channel, the median of the
+covered pixels within -2.8 and +2.0 sigmas of their median (sigma = 1.4826 MAD), so that the nebula and the stars
+above the sky, and the dark defects below it, do not move it (``background_level``). The input's own sky level, the
+plain median of the whole shown frame, nebulosity included, differs from one filter to the other by what the nebula
+adds, and the balance divides it by a factor ten to twenty times larger for a weak S II than for an H-alpha: a few
+tenths of a percent of offset in the S II became a red or cyan cast of the whole sky (set 56: 8 times the sky's own
+noise). Until the combinations' versions 13 (S-H-O, H-O), 5 (RGB, LRGB) and 9 (a recipe) the level was the median
+of the faintest fifth of the frame's blocks, common to the channels: on a frame whose gradient is not quite flat those
+blocks are its low spots, and the level came out under the sky's (NGC 6946 in R, G and B: -0.49, -0.48 and -0.40
+where the background reference is -0.17, -0.15 and -0.12), unequally per channel, an olive cast of the sky once
+shown. The sky's noise (the balance On signal, the colour's floor) is still measured on those blocks: a spread, which
+the low spots of a gradient have as the rest of the sky.
 
 Linear match (step 3 of the broadband types, and of the recipes that ask for it): Siril's, the
 ``linear_match reference low high`` command and the Linear match button of its RGB compositing tool (src/filters/linear_match.c and find_linear_coeff in
@@ -208,8 +218,12 @@ HUBBLE_HUES = (15.5, 31.4, 202.2)
 HUBBLE_OKLCH = (36.0, 57.1, 244.7)
 #: the colour's floor, in units of its luminance's noise: below it the colour is grey, from 1 to 2 floors it comes in
 CHROMA_FLOOR = 3.0
-#: the share of the covered blocks taken for sky: the darkest fifth of the field (the usual rule of the background
-#: samples: the faintest tiles of the frame, where the objects are not)
+#: the background reference's tolerances (``background_level``), in sigmas around the median: Siril's colour
+#: calibrations' defaults (its background tolerance, lower -2.8, upper +2.0)
+BACKGROUND_LOW, BACKGROUND_HIGH = -2.8, 2.0
+#: the share of the covered blocks where the sky's noise is measured (``sky_mask``): the darkest fifth of the field
+#: (the faintest tiles of the frame, where the objects are not). Its level is not taken there: on a frame whose
+#: gradient is not quite flat, the faintest tiles are its low spots, below the sky's level (``background_level``)
 SKY_SHARE = 0.2
 #: the side of the blocks whose medians find the sky (px): wide enough that a star or the noise does not move a block's
 #: median, narrow enough that a faint nebula leaves its own blocks
@@ -402,13 +416,33 @@ def sky_level(ch: np.ndarray, sky: np.ndarray, clip: float = 3.0, iters: int = 5
     return med, sig
 
 
+def background_level(ch: np.ndarray, valid: np.ndarray, low: float = BACKGROUND_LOW,
+                     high: float = BACKGROUND_HIGH) -> float:
+    """A channel's background level (module docstring, Background neutralisation): Siril's background reference
+    (get_stats_coefficients, src/algos/photometric_cc.c), the median of the covered pixels whose value lies within
+    [median + low sigma, median + high sigma] (bounds included), sigma = 1.4826 MAD, the median and the MAD those of
+    the covered pixels; the pixels at 0 (no data) and not finite are left out, as Siril's statistics leave them. One
+    pass, as Siril's. 0 when no pixel is left."""
+    v = ch[valid]
+    v = v[np.isfinite(v) & (v != 0)]
+    if v.size == 0:
+        return 0.0
+    med = float(np.median(v))
+    sigma = 1.4826 * float(np.median(np.abs(v - med)))
+    kept = v[(v >= med + low * sigma) & (v <= med + high * sigma)]
+    return float(np.median(kept)) if kept.size else 0.0
+
+
 def neutralise_sky(chans: dict[str, np.ndarray], valid: np.ndarray) -> dict[str, tuple[float, float]]:
-    """The background neutralisation (module docstring): every channel loses its sky level, in place, measured on the
-    pixels that are sky in all of them together (``sky_mask``). Returns {role: (level removed, sky noise)}."""
+    """The background neutralisation (module docstring): every channel loses its background level, in place
+    (``background_level``, Siril's background reference). The sky noise is measured on the pixels that are sky in all
+    the channels together (``sky_mask``): their spread, around their own median. Returns {role: (level removed, sky
+    noise)}."""
     sky = sky_mask(chans, valid)
     out = {}
     for role, ch in chans.items():
-        level, noise = sky_level(ch, sky)
+        level = background_level(ch, valid)
+        _lv, noise = sky_level(ch, sky)
         ch -= np.float32(level)
         out[role] = (level, noise)
     return out
@@ -1301,7 +1335,9 @@ class CombineSHO(NarrowbandCombination):
     # 10: the filters balanced on the signal by default (the setting Balance; On sky: the equalisation as before)
     # 11: On sky the default again (the default On signal of 10 was tuned on two test images); On signal a choice
     # 12: the colours per filter by default (the setting Colours): the result says what its render mixes
-    version = "12"
+    # 13: the background level Siril's background reference (the median within -2.8 and +2.0 sigmas), no longer the
+    #     median of the frame's faintest fifth of blocks (the low spots of a residual gradient)
+    version = "13"
     key_label = "9"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
 
@@ -1321,8 +1357,8 @@ class CombineHO(NarrowbandCombination):
                    "colour image: the O III equalised to the H-alpha, then each filter a hue (H-alpha red, O III "
                    "green and blue).")
     Params = HOParams
-    # 8, 9, 10, 11, 12: as the S-H-O block's
-    version = "12"
+    # 8, 9, 10, 11, 12, 13: as the S-H-O block's
+    version = "13"
     key_label = "9"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
 
@@ -1338,7 +1374,9 @@ class CombineRGB(Combination):
     saturation_ports = ("R", "G", "B")
     # 3: Siril's linear match to the red instead of a percentile; the stacks' saturation map handed on
     # 4: filters whose files' headers carry a flux calibration are put in one flux system by it, not fitted
-    version = "4"
+    # 5: the background level Siril's background reference (the median within -2.8 and +2.0 sigmas), no longer the
+    #     median of the frame's faintest fifth of blocks (the low spots of a residual gradient)
+    version = "5"
     key_label = "3"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
 
@@ -1355,7 +1393,9 @@ class CombineLRGB(Combination):
     # 3: R, G and B linearly matched to L (Siril) instead of percentiles; L's lightness at every pixel, the colour grey
     # under its noise floor (before: the colour's own lightness there); the stacks' saturation map handed on
     # 4: filters whose files' headers carry a flux calibration are put in one flux system by it, not fitted
-    version = "4"
+    # 5: the background level Siril's background reference (the median within -2.8 and +2.0 sigmas), no longer the
+    #     median of the frame's faintest fifth of blocks (the low spots of a residual gradient)
+    version = "5"
     key_label = "3"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
 
@@ -1378,7 +1418,9 @@ class CombineRecipe(Combination):
     # 7: a recipe with a narrow-band filter has its colours per filter by default (the setting Colours)
     # 8: with the colours per filter, the H-alpha line takes the colour of its wavelength, red, without the H-beta share
     #    (a notion of the measured colours): the mix its render reads (mix_of) changes
-    version = "8"
+    # 9: the background level Siril's background reference (the median within -2.8 and +2.0 sigmas), no longer the
+    #     median of the frame's faintest fifth of blocks (the low spots of a residual gradient)
+    version = "9"
     key_label = "2"     # the keys' label, frozen (core/stage.Stage.key_label): never change it
 
     def spec(self, p) -> dict:

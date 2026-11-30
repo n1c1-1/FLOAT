@@ -84,7 +84,7 @@ def test_four_blocks_on_one_base_class_each_with_its_named_inputs_parameters_and
         spec = c().spec(None)
         assert [s["op"] for s in spec["steps"]] == ["neutralise_sky", "equalise"] and spec["steps"][1]["reference"] == "Ha"
         assert spec["output"]["lightness"] is None and spec["output"]["strength"] == 1.0
-    assert (C.CombineSHO.version, C.CombineHO.version) == ("12", "12")
+    assert (C.CombineSHO.version, C.CombineHO.version) == ("13", "13")
     ho = C.CombineHO.Params()
     assert (ho.hue_ha, ho.hue_oiii) == (0.0, 180.0) and not hasattr(ho, "hue_sii")
     assert not {"hue_r", "lightness", "smoothing"} & set(C.CombineRGB.Params.model_fields)
@@ -216,16 +216,29 @@ def test_rgb_and_lrgb_match_their_channels_to_siril_s_top_layer_and_hand_on_the_
     assert not (out / "saturation.npy").exists()
 
 
+def _background_reference(a: np.ndarray) -> float:
+    """Siril's background reference of a channel, written out: the median of the pixels (not 0) within -2.8 and +2.0
+    sigmas of their median, sigma = 1.4826 MAD."""
+    v = a[a != 0].astype(np.float64)
+    med = np.median(v)
+    s = 1.4826 * np.median(np.abs(v - med))
+    return float(np.median(v[(v >= med - 2.8 * s) & (v <= med + 2.0 * s)]))
+
+
 def test_each_channels_sky_goes_to_zero_so_that_an_empty_sky_is_grey_with_any_hues():
     """Background neutralisation: channels whose skies differ in level and noise (a weak S II, whose balance factor is
-    the largest) give a combined sky at 0 in red, green and blue, whatever the hues."""
+    the largest) give a combined sky at 0 in red, green and blue, whatever the hues. Each level is Siril's background
+    reference: here within one and a half sky noises of the sky, the nebula's wings covering two fifths of this small
+    frame lifting it."""
     valid = np.ones((160, 192), bool)
     off = {"SII": -0.7, "Ha": 2.5, "OIII": -0.3}
     sig = {"SII": 0.09, "Ha": 0.4, "OIII": 0.2}
     for roles, hues in ((SHO, C.HUBBLE_HUES), (SHO, (0, 120, 240)), (SHO, (120, 0, 240)), (("Ha", "OIII"), (0, 180))):
         ch, neb = _sky_field({r: off[r] for r in roles}, {r: sig[r] for r in roles})
+        want = {r: _background_reference(ch[r]) for r in roles}
         sky = C.neutralise_sky(ch, valid)
-        assert all(abs(sky[r][0] - off[r]) < 3 * sig[r] / 10 + 0.05 for r in roles)      # the levels found
+        assert all(sky[r][0] == pytest.approx(want[r], abs=1e-5) for r in roles)       # Siril's reference
+        assert all(abs(sky[r][0] - off[r]) < 1.5 * sig[r] for r in roles)               # near the sky
         rgb = C.mix({r: _pct(ch[r], valid) for r in roles}, roles, C.hue_palette(hues))
         far = ~neb
         far[:, 60:132] = False                                               # the frame's two sides, no nebula
@@ -234,6 +247,36 @@ def test_each_channels_sky_goes_to_zero_so_that_an_empty_sky_is_grey_with_any_hu
     ch, neb = _sky_field(off, sig)                        # without it the channels carry the cast of their offsets
     raw = C.mix({r: _pct(ch[r], valid) for r in off}, SHO, C.hue_palette(C.HUBBLE_HUES))
     assert abs(float(np.mean(raw[0][~neb]))) > 0.005 * float(raw[0].max())
+
+
+def test_a_residual_gradient_does_not_pull_the_sky_level_under_the_sky():
+    """A gradient left in each channel, stronger in red than in blue (a tilt across the frame, mean 0): the faintest
+    fifth of the frame's blocks, the rule until the combinations' versions 12, 4 and 8, are its low side, and took
+    the red's level 2.4 sky noises under its sky, the blue's 0.2: a red cast of the whole sky once neutralised.
+    Siril's background reference, the median within -2.8 and +2.0 sigmas, finds each sky's level: the neutralised
+    skies are one grey."""
+    H, W, sig = 160, 192, 0.2
+    rng = np.random.default_rng(7)
+    yy, xx = np.mgrid[:H, :W].astype(np.float32)
+    blob = np.exp(-((xx - 96) ** 2 + (yy - 80) ** 2) / (2 * 8.0 ** 2)).astype(np.float32)
+    tilt = (xx / (W - 1) - 0.5).astype(np.float32)
+    off = {"R": 1.0, "G": 2.0, "B": 3.0}
+    amp = {"R": 6 * sig, "G": 3 * sig, "B": 0.5 * sig}
+    ch = {r: (off[r] + amp[r] * tilt + 40 * blob + rng.normal(0, sig, (H, W))).astype(np.float32) for r in off}
+    valid = np.ones((H, W), bool)
+    faint = C.sky_mask(ch, valid)                         # the rule before, written out: its blocks' median
+    before = {r: C.sky_level(ch[r], faint)[0] for r in ch}
+    assert before["R"] - off["R"] < -2 * sig and before["B"] - off["B"] > -0.5 * sig      # unequal: a cast
+    raw = {r: c.copy() for r, c in ch.items()}
+    skies = C.neutralise_sky(ch, valid)
+    away = blob < 0.01
+    for r in ch:
+        assert abs(skies[r][0] - off[r]) < 0.15 * sig, r
+        assert skies[r][0] == pytest.approx(_background_reference(raw[r]), abs=1e-5)
+        assert abs(float(np.mean(ch[r][away]))) < 0.15 * sig, r                        # each sky at 0: one grey
+        assert skies[r][1] == pytest.approx(sig, rel=0.1)                              # the sky's noise
+    # the rule before left the red's and the green's skies above 0, the blue's near it
+    assert [round(float(np.mean(raw[r][away] - before[r])) / sig) for r in "RGB"] == [2, 1, 0]
 
 
 def test_the_neutralised_sky_keeps_a_neutral_nebula_and_lrgb_stays_grey():
@@ -890,7 +933,7 @@ def test_the_balance_reads_in_french_and_leaves_the_keys_of_a_project_that_store
     assert Keys(p).key(f.id, "combine_ho") == before
     f.params["combine_ho"] = {"balance": "signal"}
     assert Keys(p).key(f.id, "combine_ho") != before
-    assert (C.CombineHO.version, C.CombineSHO.version, C.CombineRecipe.version) == ("12", "12", "8")
+    assert (C.CombineHO.version, C.CombineSHO.version, C.CombineRecipe.version) == ("13", "13", "9")
     assert (C.CombineHO.key_label, C.CombineSHO.key_label, C.CombineRecipe.key_label) == ("9", "9", "2")
 
 

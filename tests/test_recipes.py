@@ -106,8 +106,9 @@ def test_a_bad_file_never_hides_the_others(tmp_path):
 
 def _cases(tmp_path):
     """The four blocks' settings on fixed synthetic channels: {case: (block, settings, the hash of drz_full.npy and of
-    drz_meta.json they gave before recipes, float-main 72f8bcdc; None for the narrow-band types, whose recipes are
-    at version 2: the filters equalised to the H-alpha and mixed as they are)}."""
+    drz_meta.json the RGB and LRGB blocks give at their version 5, each channel's background level Siril's background
+    reference (until version 4, the median of the frame's faintest fifth of blocks); None for the narrow-band
+    types, whose recipes are at version 2: the filters equalised to the H-alpha and mixed as they are)}."""
     off = {"SII": -0.7, "Ha": 2.5, "OIII": -0.3, "L": 5.0, "R": 3.0, "G": -2.0, "B": 7.0}
     sig = {"SII": 0.9, "Ha": 0.4, "OIII": 0.2, "L": 0.02, "R": 0.03, "G": 0.03, "B": 0.03}
     ch, _ = _sky_field(off, sig)
@@ -129,16 +130,16 @@ def _cases(tmp_path):
         "sho_set": (C.CombineSHO, dict(inputs=sho, hue_sii=0.0, hue_ha=120.0, hue_oiii=240.0, weights={"SII": 0.6}),
                     None, None),
         "ho_dual": (C.CombineHO, dict(inputs=duo), None, None),
-        "rgb": (C.CombineRGB, dict(inputs=[ins[r] for r in "RGB"], weights={"B": 1.3}), "3acb27703b91c40a",
-                "c8276dcb9e39b2c2"),
-        "lrgb": (C.CombineLRGB, dict(inputs=[ins[r] for r in "LRGB"]), "09b7231464b86dc6", "e34e6daaba3ad69a"),
+        "rgb": (C.CombineRGB, dict(inputs=[ins[r] for r in "RGB"], weights={"B": 1.3}), "de345e82a309aae6",
+                "78c6a71171860b5f"),
+        "lrgb": (C.CombineLRGB, dict(inputs=[ins[r] for r in "LRGB"]), "e0bbd06d48e8cab7", "920f2455c6c57ff1"),
     }
 
 
 @pytest.mark.parametrize("case", ["sho", "sho_set", "ho_dual", "rgb", "lrgb"])
 def test_the_four_types_give_their_images_with_or_without_the_recipe_copied_in(tmp_path, case):
-    """The images of the RGB and LRGB blocks, byte for byte those they gave before recipes; every block's image with
-    the shipped recipe copied in (``recipe``), the same as without."""
+    """The images of the RGB and LRGB blocks, byte for byte those of their version 5 (``_cases``); every block's image
+    with the shipped recipe copied in (``recipe``), the same as without."""
     cls, kw, full, meta = _cases(tmp_path)[case]
     out = _run(tmp_path, cls, cls.Params(**kw), case)
     got = (_sha(out / "drz_full.npy"), _sha(out / "drz_meta.json"))
