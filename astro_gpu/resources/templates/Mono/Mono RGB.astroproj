@@ -395,7 +395,12 @@
     "name": null,
     "off": false,
     "own": null,
-    "params": {},
+    "params": {
+     "combine_rgb": {
+      "colours": "auto",
+      "stretches": {}
+     }
+    },
     "pause": false,
     "settings": {
      "type": "rgb"

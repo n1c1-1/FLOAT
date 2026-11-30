@@ -702,10 +702,12 @@
     "params": {
      "combine_sho": {
       "balance": "sky",
+      "colours": "auto",
       "hue_ha": 31.4,
       "hue_oiii": 202.2,
       "hue_sii": 15.5,
-      "stars": "neutral"
+      "stars": "neutral",
+      "stretches": {}
      }
     },
     "pause": false,

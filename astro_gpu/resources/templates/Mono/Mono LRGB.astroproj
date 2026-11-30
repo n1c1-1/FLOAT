@@ -581,7 +581,12 @@
     "name": null,
     "off": false,
     "own": null,
-    "params": {},
+    "params": {
+     "combine_lrgb": {
+      "colours": "auto",
+      "stretches": {}
+     }
+    },
     "pause": false,
     "settings": {
      "type": "lrgb"
