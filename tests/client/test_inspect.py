@@ -641,7 +641,7 @@ def test_a_block_not_computed_says_so_and_offers_run_to_here(win):
         texts_ = texts_of(t)
         assert "Not computed yet" in texts_ and any(x.startswith("Run to here") for x in texts_)
         run = [b for b in t.findChildren(QPushButton) if b.text().startswith("Run to here")][0]
-        assert run.toolTip()
+        assert "Up to this block only" in run.toolTip()      # its time is the blocks it needs, not Run's whole project
         got = []
         t.runHere.connect(lambda: got.append(1))
         run.click()

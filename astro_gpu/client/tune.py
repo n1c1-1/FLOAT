@@ -2488,7 +2488,9 @@ class TuneView(QWidget):
         data = s.has_data(p)
         rb = QPushButton(_("Run to here") + ("  ·  " + duration_text(plan.seconds, plan.measured)
                                              if data and plan.jobs else ""))
-        rb.setToolTip(", ".join(r.title for r in build_rows(s, plan.jobs)))
+        rb.setToolTip(_("Up to this block only, the time of the blocks it needs: Run computes the whole project, "
+                        "so its time is longer. Blocks: {blocks}").format(
+                            blocks=", ".join(r.title for r in build_rows(s, plan.jobs))))
         rb.setEnabled(data and bool(plan.jobs))
         refused = []
         if data and plan.jobs and hasattr(s, "run_problems"):     # what Run to here would refuse (round 2: a fusion
