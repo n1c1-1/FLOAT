@@ -285,3 +285,19 @@ def test_the_projects_picture_is_post_as_shown_its_crop_applied(win, tmp_path):
     w, h = Image.open(root / THUMB).size
     assert abs(w / h - 1.5) < 0.02, (w, h)
     win._post_holder = None
+
+
+def test_ctrl_comma_opens_the_settings(win, monkeypatch):
+    """Edit > Settings… is Ctrl+, : the shortcut is on the action and the key itself reaches it."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    a = _action(win, "Settings…")
+    assert a.shortcut().toString() == "Ctrl+,"
+    opened = []
+    monkeypatch.setattr(appmod.SettingsDialog, "exec", lambda self: opened.append(1) or 0)    # no modal loop
+    a.trigger()
+    assert opened == [1]
+    QApplication.setActiveWindow(win)
+    QTest.keyClick(win, Qt.Key_Comma, Qt.ControlModifier)
+    assert len(opened) == 2, "Ctrl+, did not reach the Settings action"
+
