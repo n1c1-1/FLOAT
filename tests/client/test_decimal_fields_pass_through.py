@@ -57,7 +57,7 @@ class _Model:
         return "todo"
 
     def recipe_parameters(self, p):
-        return {"k": dict(label="Strength", value=0.333, min=0, max=5, step=0.1)}
+        return {"k": dict(label="Strength", value=0.333, default=0.333, min=0, max=5, step=0.1)}
 
 
 class _Panel:
@@ -81,6 +81,9 @@ class _Panel:
 
     def draft_recipe(self, name, default):
         return default
+
+    def _draft_entries(self):
+        return []                                       # no draft held: every setting is at its default
 
     def propose_recipe(self, *a):
         self.proposed.append(a)
