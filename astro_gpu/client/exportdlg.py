@@ -237,11 +237,12 @@ class ExportDialog(QDialog):
         return (self.root.as_posix() if self.root is not None else "") or self.pname
 
     def _recall(self):
-        """What this project's last export chose (format, size, content, folder) is proposed again; a first export
-        keeps the defaults."""
+        """What this project's last export chose (format, size, content) is proposed again, and the folder of the last
+        export made in the application, of any project (setting ``export_folder``: the project's own folder only
+        while there is none); a first export keeps the defaults."""
         last = (prefs.get("export_last") or {}).get(self._memory_key())
         if not isinstance(last, dict):
-            return
+            last = {}
         for combo, key in ((self.fmt, "format"), (self.size_cb, "size"), (self.prof, "profile")):
             i = combo.findData(last.get(key))
             if i >= 0:
@@ -251,12 +252,18 @@ class ExportDialog(QDialog):
                          (self.c_names, "names")):
             if key in last:
                 box.setChecked(bool(last[key]))
-        folder = last.get("folder")
+        folder = self.last_export_folder() or last.get("folder")
         if folder and not (self.problem_of(folder)):
             key = self.format_key()
             # the name chosen last time, when the user chose one (the default name follows the version shown)
             name = last.get("name") or slug(self.file_base)
             self.dest.setText(f"{folder}/{name}{SUFFIX[key]}")
+
+    @staticmethod
+    def last_export_folder() -> str:
+        """The folder of the last export made in the application, '' when none or it is gone."""
+        folder = prefs.get("export_folder")
+        return str(folder) if folder and Path(str(folder)).is_dir() else ""
 
     def problem_of(self, folder: str) -> str:
         return "inside" if self.root is not None and inside(Path(folder), self.root / "store") else ""
@@ -275,6 +282,8 @@ class ExportDialog(QDialog):
         last = {**(memory.get(self._memory_key()) or {}), **last}
         memory[self._memory_key()] = last
         prefs.set("export_last", memory)
+        if folder:
+            prefs.set("export_folder", folder)
 
     def default_file(self, fmt: str) -> str:
         base = self.root if self.root is not None else Path(prefs.last_folder()) / slug(self.pname)

@@ -26,6 +26,8 @@ DEFAULTS = {
     "templates_moved": False,
     # the last export of each project, by its folder: format, size, content, folder (proposed at the next opening)
     "export_last": {},
+    # the folder of the last export made, of any project: proposed first (the project's own folder while there is none)
+    "export_folder": "",
     # the sections of Home (Settings › Folders), under the recent projects: each lists the projects of a folder and of
     # its sub-folders. "label" and "note" are English (translated where shown) or typed by the user; "open": shown open.
     # None at first (the night test pass: a folder of the development machine was shown to every new user)

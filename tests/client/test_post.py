@@ -2640,6 +2640,15 @@ def test_the_export_dialog_proposes_the_last_export_of_the_project(exporting):
     d = ExportDialog(s.view)
     try:
         assert d.format_key() == "tiff16" and not d.c_layers.isChecked() and other["format"] == "jpeg"
+        # the folder is the last one an export went to, in any project
+        assert d.dest.text().startswith(s.out.as_posix() + "/")
+    finally:
+        d.reject()
+        d.deleteLater()
+    prefs.set("export_folder", (s.out / "gone").as_posix())                    # a folder that no longer exists:
+    d = ExportDialog(s.view)                                                  # not proposed: the default again
+    try:
+        assert "/gone/" not in d.dest.text()
     finally:
         d.reject()
         d.deleteLater()
