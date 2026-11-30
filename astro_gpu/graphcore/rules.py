@@ -813,6 +813,13 @@ def chain_verdict(items, root, align=None, legacy=False):
             # after the Image, or after the Crop that cuts it (the image cut, then aligned)
             at = 1 if nodes and nodes[0]["block"] == "crop" else 0
             nodes.insert(at, wfl.node("align_on", off=bool(align.get("off"))))
+        kinds = [k for k, _o in items if k not in wfl.IMAGE_OPS and k not in ("image",) + JOIN_KINDS]
+        dup = next((k for k in kinds if kinds.count(k) > 1), None)
+        if dup is not None:                     # one name per node (Project2.validate): said first, as the reason is that
+            live = sum(1 for k, off in items if k == dup and not off)        # one is there, not the rule the later blocks break
+            e = wfl.BlockRefused(wfl.WHY_ONCE if live > 1 else wfl.WHY_ONCE_OFF, block=wfl.BLOCK_TITLES.get(dup, dup))
+            e.block = dup
+            return M(e.template, **e.fields), e
         e = wfl.graph_problem(wfl.with_output(nodes, src), src)
         if e is not None and e.template == wfl.WHY_STACK_FIRST and getattr(e, "block", "") == "output":
             # the Output is never a block on screen: the block that needs it does (as wfl.place_problem says it)
@@ -820,12 +827,6 @@ def chain_verdict(items, root, align=None, legacy=False):
             e = wfl.BlockRefused(wfl.WHY_STACK_FIRST, block=wfl.BLOCK_TITLES.get(k, k))
             e.block = k
         if e is not None:
-            return M(e.template, **e.fields), e
-        kinds = [k for k, _o in items if k not in wfl.IMAGE_OPS and k not in ("image",) + JOIN_KINDS]
-        dup = next((k for k in kinds if kinds.count(k) > 1), None)
-        if dup is not None:                     # one name per node: a second one, switched off (Project2.validate)
-            e = wfl.BlockRefused(wfl.WHY_ONCE_OFF, block=wfl.BLOCK_TITLES.get(dup, dup))
-            e.block = dup
             return M(e.template, **e.fields), e
     last_frame, image_band = -1, False
     for i, (k, _off) in enumerate(items):

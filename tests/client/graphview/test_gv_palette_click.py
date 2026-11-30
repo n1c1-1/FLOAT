@@ -98,3 +98,23 @@ def test_a_second_color_in_a_chain_is_said_and_the_one_there_is_selected(world):
     assert res is not None and not res.ok
     assert len(W.graph.blocks) == n and W.b.selected == first
     assert any("already in this chain" in t for t in said)
+
+
+def test_a_second_stars_block_is_refused_for_the_one_already_there_not_for_the_blocks_after_the_output(world):
+    W = world(workflows=("Full",), filters=("R", "G", "B"))
+    W.b.act("add_combination", type="rgb")
+    join = next(b for b, bl in W.graph.blocks.items() if bl.kind == "combine")
+    for kind in ("color", "stars"):
+        W.b.choose(W.b.row_of(join).blocks[-1])
+        W.settle()
+        assert W.page.palette.click(kind).ok
+    n = len(W.graph.blocks)
+    said = []
+    W.b.toast.connect(said.append)
+    W.b.choose(join)
+    W.settle()
+    res = W.page.palette.click("stars")
+    W.settle()
+    assert res is not None and not res.ok and len(W.graph.blocks) == n
+    assert res.reason[0] == "one {block} per workflow" and said == ["one Stars/background per workflow"]
+    assert W.page.palette.cards["stars"].reason == "one Stars/background per workflow"
