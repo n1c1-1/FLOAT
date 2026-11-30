@@ -211,6 +211,23 @@ def _drawing(p, shape):
     return json.loads(rec.read_text(encoding="utf-8"))
 
 
+def with_colour(p):
+    """The definition the conversion gives back on purpose: each RGB or LRGB combination made before the free graph
+    with its Color block (its options never held one; the combination leaves the colour balance to it)."""
+    from astro_gpu.graphcore.convert import colour_blocks
+    q = Project2.from_dict(p.to_dict())
+    for w in q.workflows:
+        own = colour_blocks(w)
+        if own is not None:
+            q.set_blocks(w.id, own)
+            w.options = wfl.options_of(own, "fusion")
+    return loaded(q)
+
+
+#: the drawing a shape gains on purpose: the Color block of its RGB combination made before the free graph
+GAINED = {"combinations": ["drawn by the graph, not today: ('block', ('fusion', 'couleur'), (6,), False, False)"]}
+
+
 @pytest.mark.parametrize("shape", list(SHAPES))
 def test_round_trip_is_the_same_project(shape):
     from astro_gpu.core.store import InputScan, key_rules
@@ -218,13 +235,44 @@ def test_round_trip_is_the_same_project(shape):
     keys = proof.keys_table(p, key_rules(), InputScan())
     assert not [k for k in keys.values() if "error" in k]          # the shape is one the engine computes
     g, q, log = proof.round_trip(p)
-    assert proof.definition_diff(p, q) == []
-    assert proof.keys_diff(p, q, key_rules(), InputScan()) == []
-    ra, rb = proof.review_keys(p, Client(p)), proof.review_keys(q, Client(q))
+    want = with_colour(p)
+    assert proof.definition_diff(want, q) == []
+    assert proof.keys_diff(want, q, key_rules(), InputScan()) == []
+    ra, rb = proof.review_keys(want, Client(want)), proof.review_keys(q, Client(q))
     assert ra == rb
     diffs, n = proof.drawing_check(p, g, q, _drawing(p, shape))
-    assert diffs == [] and n > 2, (diffs, log)
+    assert diffs == GAINED.get(shape, []) and n > 2, (diffs, log)
     assert to_dict(from_dict(to_dict(g))) == to_dict(g) == to_dict(clone(g))
+
+
+def test_an_old_rgb_or_lrgb_combination_gets_its_colour_block():
+    """An RGB or LRGB combination made before the free graph balanced its channels itself; today it matches them to
+    its reference channel only and leaves the balance to a Color block after it, as the Mono RGB and LRGB templates
+    place it: the conversion gives it that block (an S-H-O made before stays as its options)."""
+    p = project("mono", [night(1, "R", "R"), night(2, "G", "G"), night(3, "B", "B"), night(4, "L", "L")])
+    chain = nodes(*FRAMES, "astrometry", "gradient", "denoise")
+    for sid, name in ((1, "R"), (2, "G"), (3, "B"), (4, "L")):
+        flow(p, name, chain, sessions=[sid])
+    rgb = [{"pid": i, "role": r, "channel": "L"} for i, r in ((1, "R"), (2, "G"), (3, "B"))]
+    stars = {**wfl.DEFAULT_OPTIONS, "denoise": "pretrained", "stars": "neural"}
+    flow(p, "RGB", None, source={"fusion": {"type": "rgb", "inputs": rgb}}, options=stars)
+    flow(p, "LRGB", None, source={"fusion": {"type": "lrgb", "inputs": rgb + [{"pid": 4, "role": "L",
+                                                                             "channel": "L"}]}})
+    sho = [{"pid": i, "role": r, "channel": "L"} for i, r in ((1, "SII"), (2, "Ha"), (3, "OIII"))]
+    flow(p, "SHO", None, source={"fusion": {"type": "sho", "inputs": sho}})
+    p = loaded(p)
+    log = []
+    g = convert(p, log=log)
+    by = {r.wid: r for r in g.rows}
+    assert [g.blocks[b].kind for b in by[5].blocks] == ["combine", "color", "stars"] and by[5].legacy is None
+    assert [g.blocks[b].kind for b in by[6].blocks] == ["combine", "color"] and by[6].legacy is None
+    assert [g.blocks[b].kind for b in by[7].blocks] == ["combine"] and by[7].legacy
+    assert sum("Color block" in x for x in log) == 2
+    q = Project2.from_dict(p.to_dict())
+    compile_into(g, q)
+    assert q.chain(q.workflow(5)) == ["combine_rgb", "color", "render_simple", "star_removal"]
+    assert q.chain(q.workflow(6)) == ["combine_lrgb", "color", "render_simple"]
+    assert "catalogs" in q.chain(q.workflow(1))          # the Color reads the catalogues of R's Astrometry
 
 
 def test_the_proof_sees_a_difference():
@@ -275,7 +323,7 @@ def test_convert_shapes():
     ins = [w for w in g.wires if w.dst[0] == by[4].blocks[0]]
     assert [(w.dst[1], w.src[1], w.image) for w in ins] == [("S II", "image", None), ("Hα", "image", None),
                                                             ("O III", "Starless", "starless")]
-    assert by[6].legacy and by[6].legacy["frozen"] is False
+    assert by[6].legacy is None and [g.blocks[b].kind for b in by[6].blocks] == ["combine", "color"]
     g = convert(legacy())
     by = {r.wid: r for r in g.rows}
     assert not any(g.blocks[b].kind == "color" for b in by[1].blocks)  # 5.9: a mono workflow made before

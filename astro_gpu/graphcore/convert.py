@@ -91,6 +91,27 @@ def _js(x) -> str:
     return json.dumps(x, sort_keys=True, ensure_ascii=False, default=str)
 
 
+#: the combinations that leave the colour balance to a Color block after them (stages/combine.py: RGB and LRGB match
+#: their channels to the reference one only), as the Mono RGB and Mono LRGB templates place it
+COLOUR_AFTER = ("rgb", "lrgb")
+
+
+def colour_blocks(w) -> list[dict] | None:
+    """The blocks of an RGB or LRGB combination made before the free graph (its options, which never held a Color
+    block: the combination balanced its channels itself): its options' blocks with a Color right after the
+    combination. None for any other workflow."""
+    f = w.source.get("fusion") if isinstance(w.source, dict) else None
+    if w.blocks is not None or not isinstance(f, dict) or f.get("type") not in COLOUR_AFTER:
+        return None
+    g = [n for n in wfl.from_options(w.options, w.end, "fusion") if n["block"] != "output"]
+    return wfl.with_output([wfl.node("color")] + g, "fusion")
+
+
+def graph_of(w) -> list[dict]:
+    """A workflow's graph as it is converted: ``wfl.graph_of``, an old RGB or LRGB combination with its Color block."""
+    return colour_blocks(w) or wfl.graph_of(w)
+
+
 # ---------------------------------------------------------------------------------------------- the client's keys
 class Client:
     """What the client's model answers about a definition, without Qt (client/model.py, client/blocks.py)."""
@@ -112,7 +133,7 @@ class Client:
 
     def graph(self, w) -> list[dict]:
         try:
-            return [n for n in wfl.graph_of(w) if n["block"] != "output"]
+            return [n for n in graph_of(w) if n["block"] != "output"]
         except (KeyError, ValueError):
             return []
 
@@ -141,7 +162,8 @@ class Client:
                 kinds = [n["block"] for n in wfl.graph_of(w)]
             except (KeyError, ValueError):
                 kinds = []
-            if w.blocks is not None:            # its blocks after the combination (a Color block, ...), in their order
+            if w.blocks is not None or colour_blocks(w) is not None:
+                # its blocks after the combination (a Color block, ...), in their order
                 return ["fusion"] + [node_key(n) for n in self.graph(w) if n["block"] not in ("calibration", "align_on")]
             # (a "· Stars" combination's Synthetic stars after its Output: drawn after the combination)
             return ["fusion"] + (["etoiles"] if "stars" in kinds else []) + (["synth"] if "synth" in kinds else [])
@@ -495,7 +517,11 @@ class Converter:
         if w.blocks is None and not (isinstance(w.source, dict) and "fusion" in w.source):
             f.legacy = {"options": copy.deepcopy(w.options), "end": w.end, "frozen": self.legacy_frozen.get(w.id)}
         else:
-            if w.blocks is None:
+            own = colour_blocks(w)
+            if own is not None:         # its blocks from now on: the Color block its options never held
+                self.log.append(f"workflow {w.id}: an {w.source['fusion']['type'].upper()} combination made before "
+                                "the free graph: a Color block after it, which balances its colours")
+            elif w.blocks is None:
                 f.legacy = {"options": copy.deepcopy(w.options), "end": w.end, "frozen": False}
             else:
                 src = wfl.source_of(w)
