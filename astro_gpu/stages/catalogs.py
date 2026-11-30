@@ -77,6 +77,7 @@ class Catalogs(Stage):
         deep = dict(source=c["Source"][inside], ra=ra_e[inside], dec=dec_e[inside], x=x[inside], y=y[inside],
                     g=c["Gmag"][inside], bp=c["BPmag"][inside], rp=c["RPmag"][inside], xp=c["XPsamp"][inside])
         pos16 = np.c_[c["RA_ICRS"][inside], c["DE_ICRS"][inside]]     # Gaia's own epoch: the XP extract is there
+        ctx.progress(0.6, "Hipparcos: bright stars missing from Gaia", force=True)
         add = _bright_missing(ctx, w, W, H, scale, epoch, deep)
         if add is not None:
             deep = {k: np.concatenate([deep[k], add[k].astype(deep[k].dtype)]) for k in deep}
@@ -106,6 +107,7 @@ class Catalogs(Stage):
             ctx.log(f"the star spectra installed stop at G {cut[1]:.1f}: the colour stars between it and the faint "
                     f"limit, G {p.xp_gmax:g}, have none (the full star spectra: Settings › Catalogs & astrometry)",
                     "warning")
+        ctx.progress(0.7, "choosing the colour stars", force=True)
         sel = _isolated_xp(d, p, W, H, scale)
         ctx.log(f"{len(sel)} isolated stars with an XP spectrum selected for the colour calibration")
         rows = _xp_spectra(ctx, d["source"][sel].astype(np.int64), 0.85, 1.0, pos16[sel], d["g"][sel])
@@ -138,6 +140,7 @@ def _bright_stars(ctx, centres, radius, cols, fine):
         ctx.log("offline Gaia extract not installed: the bright stars from the sky cache", "warning")
         return _query_cells(ctx, centres, radius, cols, f"<{BRIGHT_G:g}", "bright stars", 0.0, 0.5, fine)
     parts = []
+    ctx.progress(0.0, "Gaia bright stars: reading the offline extract", force=True)     # the cones below say nothing
     for ra, dec in np.asarray(centres, np.float64).reshape(-1, 2):
         r = sirilcat.astro_cone(float(ra), float(dec), float(radius), BRIGHT_G)
         if r is not None and len(r["Gmag"]):
@@ -325,6 +328,7 @@ def _xp_spectra(ctx, sources, p0, p1, pos16=None, gmag=None):
             known[k], rows[k] = True, ((a[0], a[1]) if a.size else None)
     todo = [k for k in range(len(ids)) if not known[k]]
     if todo and pos16 is not None and sirilcat.locate()["xp"]:
+        ctx.progress(p0, "XP spectra: reading the offline extract", force=True)
         sub = np.asarray(todo)
         got = sirilcat.xp_spectra(pos16[sub, 0], pos16[sub, 1], np.asarray(gmag)[sub], np.asarray(ids)[sub])
         n = 0

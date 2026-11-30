@@ -157,9 +157,11 @@ class Color(Stage):
         if ctx.metric_of("catalogs", "solved") is False:          # Astrometry went on without a plate solution
             self.fall_back(ctx, p, FALLBACK_FIELD, NO_FIELD)
             return
+        ctx.progress(0.0, "reading the image", force=True)       # the read and the star photometry say nothing otherwise
         img = image_in(ctx).img                       # its sky removed, the Color blocks before it applied (#47)
         xp = np.load(ctx.input("catalogs", "gaia_xp.npz"))
         n_xp = len(xp["x"])
+        ctx.progress(0.2, "measuring the stars", force=True)
         sat, clip = star_saturation(ctx)
         table, star_why = (colour_star_table(img, xp["x"], xp["y"], p.aperture, sat, clip) if n_xp
                            else (np.zeros((0, 3)), np.zeros(0, str)))

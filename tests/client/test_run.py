@@ -610,6 +610,10 @@ def test_numbers_and_the_engine_texts_follow_the_language():
     assert engine_text("Gaia stars: 58 sky tiles downloaded in 3.4 min") == \
         "étoiles Gaia : 58 tuiles du ciel téléchargées en 3,4 min"
     assert engine_text("Gaia bright stars: read") == "étoiles brillantes Gaia lues"
+    # the silent steps of the Catalogues and Colour blocks say what they do
+    assert engine_text("reading the image") == "lecture de l'image"
+    assert engine_text("measuring the stars") == "mesure des étoiles"
+    assert engine_text("choosing the colour stars") == "choix des étoiles de couleur"
     assert "decimal" not in engine_text("a message nobody translated yet")
     t = RunTrack(_failed_plan(), "r1")
     t.apply(_failed_run_events())
