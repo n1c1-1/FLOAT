@@ -1,6 +1,6 @@
-"""A small field solved by its image file's own plate solution may hold few Gaia stars: the catalogue says so and goes
-on (the Color block judges them and takes its fallback), instead of failing as for a solution it doubts, which stopped
-the combination and every block after it (the tester's HaRGB of a mosaic's filters: 4 stars in its crop)."""
+"""A small field may hold few Gaia stars: the catalogue says so and goes on (the Color block judges them and takes its
+fallback), whether the solution is the image file's own (the tester's HaRGB of a mosaic's filters: 4 stars in its crop)
+or Astrometry's (a field of 0.49 deg: 73 stars, the block failed and stopped every block after it)."""
 import json
 from types import SimpleNamespace
 
@@ -9,7 +9,6 @@ import pytest
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from astro_gpu.core.stage import StageError
 from astro_gpu.stages import catalogs as cat
 from astro_gpu.stages.image import FILE_WCS
 
@@ -31,7 +30,7 @@ def _ctx(tmp_path, from_file):
         input=lambda st, name: tmp_path / st / name,
         load_json=lambda st, name: json.loads((tmp_path / st / name).read_text()),
         out=lambda name: tmp_path / "catalogs" / name, log=lambda m, *a: said.append(m),
-        metric=lambda *a: None, progress=lambda *a: None), said, w
+        metric=lambda *a: None, progress=lambda *a, **k: None), said, w
 
 
 def _four_stars(w):
@@ -42,15 +41,11 @@ def _four_stars(w):
 
 
 @pytest.mark.parametrize("from_file", [True, False])
-def test_few_gaia_stars_on_a_file_solution_go_on_and_on_a_solve_stop(tmp_path, monkeypatch, from_file):
+def test_few_gaia_stars_in_a_small_field_go_on_and_say_so(tmp_path, monkeypatch, from_file):
     ctx, said, w = _ctx(tmp_path, from_file)
     monkeypatch.setattr(cat, "_bright_stars", lambda *a, **k: _four_stars(w))
     monkeypatch.setattr(cat, "_bright_missing", lambda *a, **k: None)
     monkeypatch.setattr(cat, "_xp_spectra", lambda ctx, sources, *a: [None] * len(sources))
-    if from_file:
-        cat.Catalogs().run(ctx, cat.CatalogsParams())
-        assert any("few Gaia stars in this field (4" in m for m in said)
-        assert (tmp_path / "catalogs" / "gaia_xp.npz").is_file()
-    else:
-        with pytest.raises(StageError, match="probably wrong"):
-            cat.Catalogs().run(ctx, cat.CatalogsParams())
+    cat.Catalogs().run(ctx, cat.CatalogsParams())
+    assert any("few Gaia stars in this field (4" in m for m in said)
+    assert (tmp_path / "catalogs" / "gaia_xp.npz").is_file()

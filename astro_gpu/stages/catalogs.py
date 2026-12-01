@@ -15,7 +15,7 @@ import numpy as np
 from ..core import skycache
 from ..core.imgutil import safe_world2pix
 from ..core.params import ADVANCED, P, StageParams
-from ..core.stage import Context, Stage, StageError
+from ..core.stage import Context, Stage
 
 
 def _cache() -> Path:
@@ -86,13 +86,9 @@ class Catalogs(Stage):
         ctx.metric("stars_deep", int(inside.sum()))
         ctx.log(f"{inside.sum()} Gaia stars G < {BRIGHT_G} in the field")
         if inside.sum() < 100:
-            from pathlib import Path
-
-            from .image import FILE_WCS
-            if not (Path(ctx.project.stage_dir("stack")) / FILE_WCS).is_file():
-                raise StageError("almost no Gaia star in the field: the astrometric solution is probably wrong")
-            # the image file's own solution (Astrometry takes it as it is): a small field may hold few bright stars; the
-            # Color block judges them (its Minimum stars) and makes no balance when they are too few
+            # a small field (0.5 deg, or a crop) may hold few bright stars; the solution was checked by Astrometry on
+            # its own stars (or is the image file's own). The Color block judges them (its Minimum stars) and makes no
+            # balance when they are too few
             ctx.log(f"few Gaia stars in this field ({int(inside.sum())} brighter than G {BRIGHT_G:g}): few stars "
                     "for the colour calibration", "warning")
 
