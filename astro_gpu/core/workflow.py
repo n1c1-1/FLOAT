@@ -135,6 +135,10 @@ def cuts(options: dict[str, Any]) -> list[str]:
 NEEDS_ASTROMETRY = "needs Astrometry"
 NEEDS_HALF_STACKS = "needs half-stacks"
 MONO_NO_COLOUR = "a mono image has no colours to calibrate"
+#: the metric of a block that stood aside when it ran (its data turned out not to apply: a Color block on a mono
+#: image whose sessions name no filter): why, in plain words; the blocks after it read the image as if it were not
+#: there (stages/gradient.image_ops), as for a greyed one
+NOT_APPLICABLE = "not_applicable"
 
 
 def greyed(options: dict[str, Any], image: bool = False, mono: bool = False) -> dict[str, str]:

@@ -92,7 +92,7 @@ def _xp(root, xy, n: int):
     """The catalogue's colour stars: ``n`` of the field's stars with a spectrum."""
     (root / "catalogs").mkdir(parents=True, exist_ok=True)
     np.savez(root / "catalogs" / "gaia_xp.npz", x=xy[:n, 0], y=xy[:n, 1], xyz=np.ones((n, 3)), source=np.arange(n),
-             g=np.full(n, 12.0))
+             g=np.full(n, 12.0), lam=np.arange(400.0, 801.0, 10.0))       # the spectra's wavelengths (white reference)
 
 
 @pytest.fixture

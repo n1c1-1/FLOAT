@@ -153,9 +153,15 @@ class Color(Stage):
 
     def run(self, ctx: Context, p: ColorParams) -> None:
         import colour
-        from ..core.workflow import MONO_NO_COLOUR
+
+        from ..core.workflow import MONO_NO_COLOUR, NOT_APPLICABLE
         if ctx.has("inventory") and ctx.metric_of("inventory", "mono"):
-            raise StageError(MONO_NO_COLOUR)
+            # a mono camera's frames whose sessions name no filter (the graph greys Color only when they do): the
+            # block stands aside, as a greyed one does (the image passes on unchanged), and says why
+            self.unit(ctx)
+            ctx.metric(NOT_APPLICABLE, MONO_NO_COLOUR)
+            ctx.log(f"not applicable: {MONO_NO_COLOUR}; the image passes on unchanged")
+            return
         if per_filter(ctx):                            # a combination's colours made per filter: nothing to balance
             self.unit(ctx)
             ctx.metric("per_filter", True)

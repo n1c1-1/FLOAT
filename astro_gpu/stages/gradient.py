@@ -342,8 +342,9 @@ class ImageIn:
 def image_ops(ctx: Context, which: str | None = None) -> list[str]:
     """The image blocks a stage reads, in the graph's order: those before it (all of them, or the Gradient blocks
     only, ``which`` "skies"; by default the stage's rule, workflow.READERS). A project without keys (the v1 runner,
-    the tests' toy projects) has them in the engine's order, read by name."""
-    from ..core.workflow import ORDER, READ_KINDS, READERS, base
+    the tests' toy projects) has them in the engine's order, read by name. A block that stood aside when it ran
+    (``NOT_APPLICABLE``: a Color block on a mono image) is not read: the image passes on as if it were not there."""
+    from ..core.workflow import NOT_APPLICABLE, ORDER, READ_KINDS, READERS, base
     own = getattr(ctx.project, "stage", None) or ctx.stage.name
     rule = which or READERS.get(base(own), "all")
     kinds = READ_KINDS[rule]
@@ -351,9 +352,11 @@ def image_ops(ctx: Context, which: str | None = None) -> list[str]:
     if keys is not None and getattr(ctx.project, "workflow", None) is not None:
         chain = list(ctx.project.chain)
         mine = set(keys.deps(ctx.project.workflow, own)) if own in chain else set()
-        return [x for x in chain if x in mine and base(x) in kinds]
-    me = ORDER.index(base(own)) if base(own) in ORDER else len(ORDER)
-    return [s for s in ("gradient", "deconv", "denoise", "color") if s in kinds and ORDER.index(s) < me and ctx.has(s)]
+        ops = [x for x in chain if x in mine and base(x) in kinds]
+    else:
+        me = ORDER.index(base(own)) if base(own) in ORDER else len(ORDER)
+        ops = [s for s in ("gradient", "deconv", "denoise", "color") if s in kinds and ORDER.index(s) < me and ctx.has(s)]
+    return [x for x in ops if not ctx.metric_of(x, NOT_APPLICABLE)]
 
 
 def image_in(ctx: Context, half: str = "full", ops: list[str] | None = None, skip_denoise: bool = False) -> ImageIn:

@@ -78,21 +78,44 @@ def test_the_white_references_are_the_shipped_spectra_an_average_spiral_galaxy_b
     assert np.allclose(white_xyz("spiral_galaxy", grid10), w, atol=0.02)
 
 
-def test_a_mono_image_has_no_colours_to_calibrate_before_any_star_count(tmp_path):
-    import pytest
+def test_on_a_mono_image_color_stands_aside_and_the_image_passes_on():
+    """A mono camera's frames whose session names no filter (the graph greys Color only when its sessions do: a 0.49
+    deg field failed at Color, and its Output was skipped): Color ends without failing, before any star count, says
+    "not applicable" with the plain reason, and the blocks after it read the image as if it were not there."""
+    from types import SimpleNamespace
 
-    from astro_gpu.core.stage import StageError
-    from astro_gpu.core.workflow import MONO_NO_COLOUR
+    from astro_gpu.core.workflow import MONO_NO_COLOUR, NOT_APPLICABLE
     from astro_gpu.stages.color import Color, ColorParams
+    from astro_gpu.stages.gradient import image_ops
 
     class Ctx:
+        project = SimpleNamespace(stage=None)
+        stage = SimpleNamespace(name="color")
+
+        def __init__(self):
+            self.metrics, self.said, self.saved = {"inventory": {"mono": True}, "color": {}}, [], {}
+
         def has(self, stage):
             return True
 
         def metric_of(self, stage, key, default=None):
-            return True if (stage, key) == ("inventory", "mono") else default
+            return self.metrics.get(stage, {}).get(key, default)
 
-    for st, p in ((Color(), ColorParams()),):   # the catalogues stay: an aligned colour workflow reads a mono reference's
-        with pytest.raises(StageError, match="mono image has no colours"):
-            st.run(Ctx(), p)
-    assert "mono image" in MONO_NO_COLOUR
+        def metric(self, key, value):
+            self.metrics[self.stage.name][key] = value
+
+        def log(self, msg, level="info"):
+            self.said.append((msg, level))
+
+        def save(self, name, a):
+            self.saved[name] = a
+
+    ctx = Ctx()
+    Color().run(ctx, ColorParams())
+    assert ctx.metrics["color"][NOT_APPLICABLE] == MONO_NO_COLOUR
+    assert ctx.said == [(f"not applicable: {MONO_NO_COLOUR}; the image passes on unchanged", "info")]
+    assert np.array_equal(ctx.saved["M.npy"], np.eye(3))
+    ctx.stage = SimpleNamespace(name="render_simple")
+    assert image_ops(ctx) == ["gradient", "deconv", "denoise"]           # the Output reads it without the Color block
+    ctx.metrics["color"] = {}
+    assert image_ops(ctx) == ["gradient", "deconv", "denoise", "color"]
