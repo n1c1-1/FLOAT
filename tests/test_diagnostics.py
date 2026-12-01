@@ -691,6 +691,39 @@ def test_an_image_with_more_pixels_over_the_threshold_than_sep_holds_is_extracte
     assert len(sep_extract(img.astype(np.float32), 8.0, err=0.01, minarea=4)) >= 1
 
 
+def test_a_milky_way_star_cloud_does_not_stop_calibrate_on_the_detection_buffer(monkeypatch):
+    """A dense star cloud of the Milky Way (a full frame at 180 mm near R CrA: calibrate failed with sep's "internal
+    pixel buffer full"): the stars of the cloud merge over the threshold into objects larger than sep's 300000
+    pixels. The star footprints of the hot pixels' persistence are found with the buffer sized from the image; with
+    a smaller bound than the image needs, the threshold is raised and the log says it, the block goes on."""
+    import cv2
+    import sep
+
+    from astro_gpu.core import imgutil
+    from astro_gpu.stages.calibrate import _star_footprints
+    rng = np.random.default_rng(3)
+    H = W = 1200
+    n = 40_000                                     # a disk of radius 420 px: 0.07 star a pixel, a sparse field around
+    r, t = 420 * np.sqrt(rng.random(n)), 2 * np.pi * rng.random(n)
+    ys = np.r_[(H / 2 + r * np.sin(t)).astype(int), rng.integers(0, H, n // 20)]
+    xs = np.r_[(W / 2 + r * np.cos(t)).astype(int), rng.integers(0, W, n // 20)]
+    img = np.zeros((H, W), np.float32)
+    np.add.at(img, (ys, xs), ((rng.pareto(1.0, len(ys)) + 1) * 50).astype(np.float32))
+    img = cv2.GaussianBlur(img, (0, 0), 1.5) + 100 + rng.normal(0, 1, (H, W)).astype(np.float32)
+    # as calibrate's detection sees it, with sep's default buffer: the error of the owner's log
+    lum = np.ascontiguousarray(cv2.blur(img, (2, 2)), np.float32)
+    bkg = sep.Background(lum, bw=64, bh=64, fw=3, fh=3)
+    sep.set_extract_pixstack(imgutil.SEP_PIXSTACK)
+    with pytest.raises(Exception, match="pixel buffer full"):
+        sep.extract(lum - bkg.back(), 5.0, err=bkg.globalrms, minarea=5)
+    notes = []
+    star = _star_footprints(img, 2, log=lambda m, level="info": notes.append(m))
+    assert notes == [] and star[H // 2 - 300:H // 2 + 300, W // 2 - 300:W // 2 + 300].mean() > 0.3
+    monkeypatch.setattr(imgutil, "PIXSTACK_MAX", imgutil.SEP_PIXSTACK)
+    star = _star_footprints(img, 2, log=lambda m, level="info": notes.append(m))
+    assert star.any() and len(notes) == 1 and "threshold raised from 5 to 10" in notes[0]
+
+
 def test_the_master_frames_are_read_in_their_place_whichever_is_read_first(monkeypatch):
     """The files of the masters are read on several threads: each lands at its own rank, and every one is counted."""
     import time

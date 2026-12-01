@@ -103,6 +103,7 @@ level3 = [
     "tests/test_rejection_classic.py::test_the_compiled_linear_fit_clipping_gives_the_tensor_one_s_rejections",  # heavy: its compilation, 3 x 3-25 s
     "tests/test_rejection_classic.py::test_the_compiled_winsorized_clipping_gives_the_tensor_one_s_rejections",  # heavy: its compilation, up to 43 s
     "tests/test_diagnostics.py::test_the_stack_keeps_its_rejection_maps_low_and_high",              # heavy: its stack, 11-55 s
+    "tests/test_diagnostics.py::test_a_milky_way_star_cloud_does_not_stop_calibrate_on_the_detection_buffer",  # heavy: a cloud of 300000 px, 6 s
     "tests/test_stack_reading.py::test_read_or_mapped_the_stack_writes_the_same_files",            # heavy, 3 stacks, 52 s
     "tests/test_stacking.py::test_drizzle_with_the_integrations_rejection",                          # heavy, 71 s
     "tests/test_stacking.py::test_the_crop_zone_stacks_the_image_of_the_whole_field_cut",           # heavy, 31 s + 15 s

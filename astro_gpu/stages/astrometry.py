@@ -623,7 +623,6 @@ def detect(g: np.ndarray, tile_above: int = 20_000_000) -> np.ndarray:
     import sep
 
     from ..core.imgutil import sep_extract
-    sep.set_extract_pixstack(3000000)
     bk = sep.Background(g, bw=64, bh=64)
     sub = g - bk.back()
     rms = bk.globalrms

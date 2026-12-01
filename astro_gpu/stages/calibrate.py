@@ -1095,7 +1095,7 @@ def _hot_from_lights(paths, dark, flat, bad, median_filter, n=40, k=5.0, cfa: st
     # star is in the LOWER QUARTILE (it covers the pixel in at least three frames of four) the sky has not left, and
     # a pixel there cannot be told from the star by persistence. Those pixels are not judged here; the stack's
     # rejection, which works on the registered frames (shifted by construction), is left to them.
-    star = _star_footprints(qc, P)
+    star = _star_footprints(qc, P, log=ctx.log if ctx is not None else None)
     held = cand & star & ~bad
     hot = cand & ~star & ~bad
     bad |= hot
@@ -1106,7 +1106,7 @@ def _hot_from_lights(paths, dark, flat, bad, median_filter, n=40, k=5.0, cfa: st
             f"frames hardly moved there): not judged by persistence, left to the stack's rejection")
 
 
-def _star_footprints(img: np.ndarray, P: int) -> np.ndarray:
+def _star_footprints(img: np.ndarray, P: int, log=None) -> np.ndarray:
     """The pixels of the detected stars of ``img`` (the lower quartile of the lights, its isolated defects already
     replaced by their neighbours' median): SExtractor's detection through sep at 5 sigma of the background's noise (the usual star detection level of
     DAOFIND; at SExtractor's 1.5 the fixed pattern of the sensor's warm pixels is detected as objects), 5 pixels at
@@ -1116,7 +1116,7 @@ def _star_footprints(img: np.ndarray, P: int) -> np.ndarray:
     lum = np.ascontiguousarray(cv2.blur(img, (P, P)), np.float32)
     bkg = sep.Background(lum, bw=64, bh=64, fw=3, fh=3)
     from ..core.imgutil import sep_extract
-    obj, seg = sep_extract(lum - bkg.back(), 5.0, err=bkg.globalrms, minarea=5, segmentation_map=True)
+    obj, seg = sep_extract(lum - bkg.back(), 5.0, err=bkg.globalrms, minarea=5, segmentation_map=True, log=log)
     # a star is round: a line of hot pixels along a row or column of the sensor (a Canon 40D: elongation 70 to 150,
     # half of its pixels flagged) is a defect pattern, not a sky that stayed (stars: 1.0 to 1.2). No source gives the
     # limit; the two kinds are two orders of magnitude apart, so that 2 is no tuning

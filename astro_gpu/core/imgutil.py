@@ -1,33 +1,80 @@
 """Small numerical helpers shared by several stages (CPU, numpy / OpenCV)."""
 from __future__ import annotations
 
+import threading
+from contextlib import contextmanager
+
 import cv2
 import numpy as np
 
+SEP_PIXSTACK = 300_000         # sep's (and SExtractor's MEMORY_PIXSTACK) default: pixels over the threshold held at once
+# the most sep may hold: its buffer takes some 20 to 32 bytes a pixel, filled at every extraction, so 8 million pixels
+# keep one extraction under about 250 MB, whatever the image
+PIXSTACK_MAX = 8_000_000
+_stack_lock = threading.Lock()
+_stack_users = 0
 
-def sep_extract(data: np.ndarray, thresh: float, **kw) -> np.ndarray:
-    """sep.extract that does not fail on a crowded object: a bright star in nebulosity can make one object of more
-    pieces than sep can deblend ("deblending overflow"); its limit is raised, then the threshold doubled (sep's own
-    advice) up to three times, and at last the object is not deblended. An image with more pixels over the threshold
-    than sep holds ("internal pixel buffer full": the wide wings of bright stars) is extracted again with that limit
-    raised, as sep's message advises: four times larger each time, up to twice the image's pixels (every pixel over
-    the threshold, and sep's own margin). A frame that sep extracts at once gives the same result as before."""
+
+@contextmanager
+def _pixstack(n: int):
+    """sep's pixel buffer (a global of the library) at ``n`` pixels at least for the extraction inside: lowered only
+    when no other thread is extracting, so that a thread never runs with less than it asked for."""
+    import sep
+    global _stack_users
+    with _stack_lock:
+        if n > sep.get_extract_pixstack() or _stack_users == 0:
+            sep.set_extract_pixstack(int(n))
+        _stack_users += 1
+    try:
+        yield
+    finally:
+        with _stack_lock:
+            _stack_users -= 1
+
+
+def sep_extract(data: np.ndarray, thresh: float, log=None, **kw) -> np.ndarray:
+    """sep.extract sized for the image, as sep's documentation and message advise ("internal pixel buffer full":
+    raise the limit with set_extract_pixstack, or check that the image is background subtracted and the threshold not
+    too low). The callers subtract the background and give the threshold in units of its noise (``err``). sep holds
+    the pixels over the threshold of the objects it is building at once: the dense star clouds of the Milky Way merge
+    into objects of hundreds of thousands of pixels, more than its 300000 by default. The buffer is sized from the
+    image: twice its pixels over the threshold, at least sep's default, at most ``PIXSTACK_MAX`` (memory stays
+    bounded); still full, it grows four times up to that bound, then the threshold is doubled until the frame is
+    extracted, and ``log`` (when given) is told. A crowded object of more pieces than sep can deblend ("deblending
+    overflow": a bright star in nebulosity) has the threshold doubled (sep's own advice) up to three times, and at
+    last is not deblended. A frame that sep extracts at once gives the same result as before."""
     import sep
     sep.set_sub_object_limit(8192)
-    tries = 0
-    while tries < 4:
+    err = kw.get("err")
+    level = thresh * (np.asarray(err, np.float32) if err is not None else 1.0)
+    over = int(np.count_nonzero(np.asarray(data) > level))
+    stack = int(min(max(2 * over, SEP_PIXSTACK), PIXSTACK_MAX))
+    thresh0, why, tries = thresh, "", 0
+    while True:
         try:
-            return sep.extract(data, thresh, **kw)
+            with _pixstack(stack):
+                o = sep.extract(data, thresh, **kw) if tries < 4 else \
+                    sep.extract(data, thresh, **{**kw, "deblend_nthresh": 1})
+            break
         except Exception as e:  # noqa: BLE001 - sep raises a bare Exception
-            limit = sep.get_extract_pixstack()
-            if "pixel buffer full" in str(e) and limit < 2 * data.size:
-                sep.set_extract_pixstack(int(min(4 * limit, 2 * data.size)))
-                continue
-            if "deblending overflow" not in str(e):
+            if "pixel buffer full" in str(e):
+                if stack < PIXSTACK_MAX:
+                    stack = min(4 * stack, PIXSTACK_MAX)
+                    continue
+                if thresh > 1000 * thresh0:          # nothing a background-subtracted frame can reach
+                    raise
+                why = (f"more pixels over it than the detection holds at once ({PIXSTACK_MAX:,}): a field crowded "
+                       f"with stars, whose objects merge")
+            elif "deblending overflow" in str(e) and tries < 4:
+                why = "an object too crowded to be split into its stars"
+                tries += 1
+            else:
                 raise
             thresh *= 2.0
-            tries += 1
-    return sep.extract(data, thresh, **{**kw, "deblend_nthresh": 1})
+    if log is not None and thresh != thresh0:
+        unit = " times the background's noise" if err is not None else ""
+        log(f"star detection: threshold raised from {thresh0:g} to {thresh:g}{unit}, {why}", "warning")
+    return o
 
 
 def robust_sigma(x: np.ndarray) -> tuple[float, float]:

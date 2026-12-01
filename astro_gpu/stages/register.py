@@ -848,7 +848,6 @@ def _catalog(idx):
     bkg = sep.Background(s, mask=mask, bw=64, bh=64)
     x = s - bkg.back()
     rms = bkg.globalrms
-    sep.set_extract_pixstack(3000000)
     from ..core.imgutil import sep_extract
     o = sep_extract(x, _G["k"], err=rms, minarea=4, mask=mask, deblend_cont=0.005)
     o = o[(o["flag"] == 0) & (o["npix"] < 200)]
